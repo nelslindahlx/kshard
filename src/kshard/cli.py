@@ -11,7 +11,7 @@ from rich.console import Console
 from rich.table import Table
 
 from kshard import __version__
-from kshard.config import PipelineConfig, load_pipeline_config, load_seed_pack
+from kshard.config import LoRAConfig, PipelineConfig, load_pipeline_config, load_seed_pack
 from kshard.container import (
     ShardValidationError,
     inspect_shard,
@@ -30,6 +30,7 @@ from kshard.llm_client import (
     OpenAICompatClient,
 )
 from kshard.pickup.graphrag import GraphRAGIndex
+from kshard.pickup.lora_peft import compile_lora_from_shards
 
 app = typer.Typer(
     name="kshard",
@@ -314,9 +315,58 @@ def compile_lora(
     shards: Annotated[list[Path], typer.Option("--shards", help="One or more .kshard paths.")],
     base_model: Annotated[str, typer.Option("--base-model", help="Base target model identifier.")],
     out: Annotated[Path, typer.Option("--out", help="Output LoRA adapter directory.")],
+    config: Annotated[
+        Path | None,
+        typer.Option("--config", help="Optional pipeline YAML config."),
+    ] = None,
+    backend: Annotated[
+        str | None,
+        typer.Option("--backend", help="Override LoRA backend (auto | mlx | peft)."),
+    ] = None,
+    epochs: Annotated[
+        int | None,
+        typer.Option("--epochs", min=1, help="Override training epochs."),
+    ] = None,
+    load_in_4bit: Annotated[
+        bool,
+        typer.Option("--load-in-4bit", help="Enable 4-bit NF4 QLoRA for 8 GB VRAM GPUs."),
+    ] = False,
+    dry_run: Annotated[
+        bool,
+        typer.Option(
+            "--dry-run", help="Compile SFT corpus and training specs without GPU execution."
+        ),
+    ] = False,
 ) -> None:
     """Verbalize shard subgraphs and compile a Mode B LoRA adapter (MLX or PEFT)."""
-    raise NotImplementedError("Implemented in Milestone 4.")
+    try:
+        pipeline_cfg = load_pipeline_config(config) if config is not None else None
+        lora_cfg = (
+            pipeline_cfg.lora.model_copy(deep=True) if pipeline_cfg is not None else LoRAConfig()
+        )
+        if backend is not None:
+            lora_cfg.backend = backend
+        if epochs is not None:
+            lora_cfg.epochs = epochs
+        if load_in_4bit:
+            lora_cfg.load_in_4bit = True
+
+        manifest = compile_lora_from_shards(
+            shards,
+            base_model=base_model,
+            out_dir=out,
+            lora_config=lora_cfg,
+            dry_run=dry_run,
+        )
+    except (ShardValidationError, ValueError, RuntimeError, OSError) as exc:
+        err_console.print(f"[red]COMPILE-LORA FAILED:[/red] {exc}")
+        raise typer.Exit(code=1) from exc
+
+    mode_tag = "DRY-RUN COMPILED" if dry_run else "TRAINED"
+    console.print(
+        f"[green]{mode_tag}[/green] backend={manifest['backend']} shards={manifest['shard_ids']} "
+        f"train={manifest['train_examples']} valid={manifest['valid_examples']} -> {out}"
+    )
 
 
 @app.command("eval")

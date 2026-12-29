@@ -5,6 +5,9 @@ All notable changes to **kshard** are documented in this file.
 ## [0.1.0] - 2026-12-28
 
 ### Added
+- **Milestone 4 — Mode B Anti-Leakage Verbalizer & Hardware-Aware MLX/PEFT LoRA Compiler**:
+  - Added bundled general coding instruction replay bank (`src/kshard/pickup/replay_bank.py`) and 4-format random-walk verbalizer (`src/kshard/pickup/verbalizer.py`) covering every shard edge $\ge 3\times$, mixing 20% general coding replay data, and enforcing mechanical zero-leakage verification (`verify_no_eval_leakage`) against `eval.jsonl`.
+  - Added decoupled Apple Silicon MLX (`src/kshard/pickup/lora_mlx.py`, `scripts/train_mlx.py`) and CUDA/CPU PEFT + 4-bit NF4 QLoRA compilers plus linear/TIES multi-adapter merging (`src/kshard/pickup/lora_peft.py`, `scripts/train_peft.py`), `kshard compile-lora`, and `tests/unit/test_verbalizer_and_lora.py`.
 - **Milestone 3 — Mode A Zero-Training 2-Hop GraphRAG Pickup**:
   - Added `src/kshard/pickup/graphrag.py` (`GraphRAGIndex`, `RetrievedSubgraph`, `GraphRAGResponse`) over `networkx.MultiDiGraph` + L2-normalized `float32` node embeddings with bidirectional 2-hop confidence-ranked traversal, `max_context_tokens` budget truncation, and `[KNOWLEDGE SHARD: <id>]` prompt serialization.
   - Wired `kshard query`, added `examples/offline_graphrag_demo.py`, and verified bidirectional 2-hop retrieval & CLI execution in `tests/unit/test_graphrag.py`.

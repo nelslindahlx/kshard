@@ -88,6 +88,8 @@ packages = ["src/kshard"]
 "schemas/node.schema.json" = "kshard/schemas/node.schema.json"
 "schemas/edge.schema.json" = "kshard/schemas/edge.schema.json"
 "schemas/eval.schema.json" = "kshard/schemas/eval.schema.json"
+"scripts/train_peft.py" = "kshard/pickup/scripts/train_peft.py"
+"scripts/train_mlx.py" = "kshard/pickup/scripts/train_mlx.py"
 
 [tool.hatch.build.targets.sdist]
 exclude = [
