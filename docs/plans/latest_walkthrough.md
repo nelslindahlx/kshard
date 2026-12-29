@@ -1,10 +1,9 @@
-# Latest Verification Walkthrough — Phase 0 Bootstrap
+# Latest Verification Walkthrough — `kshard` v0.1.0 Milestones 1–5
 
-## Scope
-Initialized the `kshard` v0.1.0 repository structure, `.kshard` technical specification (`docs/SPEC.md`), MVP local configs/seed lists, and full repository governance (`AGENTS.md`, `.agents/`, `.github/`, `Makefile`, `scripts/run_local_ci.py`, `scripts/github_pr_helper.py`, `scripts/hooks/pre_pr_safety_gate.py`, and `tests/meta/test_repo_invariants.py`).
-
-## Verification Gates
-- `canary`: Clean warning-free `import kshard` + `tests/meta/test_repo_invariants.py` (byte-identical `AGENTS.md`, `workflow_dispatch`-only workflows, 5-way SemVer parity, disallowed heavy/cloud core dependencies guard, zero machine-local paths, zero tracked `*.pyc`, `git check-ignore` package safety, and `pre_pr_safety_gate` direct-push denial).
-- `skill`: `scripts/smoke_skill.py` offline package & `.agents/skills/kshard/SKILL.md` validation.
-- `lint` & `typecheck`: `ruff check`, `ruff format --check`, and `mypy --strict src`.
-- `test`, `golden`, & `examples`: Full `pytest --cov=kshard --cov-fail-under=90` coverage gate, `tests/golden/`, `benchmarks/`, and `examples/`.
+## Completed Scope
+1. **Phase 0 (Governance & Stratified Local CI):** Byte-identical `AGENTS.md` / `.agents/AGENTS.md`, Pre-PR safety gate (`scripts/hooks/pre_pr_safety_gate.py`), Maker/Checker PR helper (`scripts/github_pr_helper.py`), `workflow_dispatch`-only GitHub Actions, `Makefile` + `scripts/run_local_ci.py`, and `tests/meta/test_repo_invariants.py`.
+2. **Milestone 1 (Ontology, Schemas & Container):** `core-systems-v1` (`8` `NodeType`s, `16` `RelationType`s), Draft 2020-12 JSON Schemas (`schemas/*.schema.json`), strict `extra="forbid"` Pydantic v2 models, loopback/path/tarball security guards, SHA-256 checksum verification, Zstandard `.kshard.tar.zst` `pack`/`unpack`, and Rich `inspect`.
+3. **Milestone 2 (Extraction, Canonicalization, Consensus & EvalGen):** Resumable multi-model seeded BFS (`extract/prober.py`) with line-1 `CheckpointHeader` identity guard and 1-retry JSON repair, embedding + binary LLM-judge deduplication (`extract/canonicalizer.py`), `consensus_count >= 2` cross-model filtering + degree-0 orphan pruning (`extract/consensus.py`), and 30/40/30 `single_hop`/`multi_hop`/`reverse_direction` probe generation (`extract/eval_gen.py`).
+4. **Milestone 3 (Mode A Zero-Training GraphRAG):** Bidirectional 2-hop `MultiDiGraph` + normalized `float32` vector retriever (`pickup/graphrag.py`), token-budgeted `[KNOWLEDGE SHARD]` prompt block serializer, `kshard query`, and `examples/offline_graphrag_demo.py`.
+5. **Milestone 4 (Mode B Anti-Leakage Verbalizer & LoRA Compiler):** 4-format random-walk verbalizer covering every edge $\ge 3\times$, 20% general coding replay mixing (`pickup/replay_bank.py`), mechanical `verify_no_eval_leakage` check against `eval.jsonl`, decoupled MLX & PEFT/4-bit-QLoRA compilers (`pickup/lora_mlx.py`, `pickup/lora_peft.py`, `scripts/train_*.py`), and linear/TIES multi-adapter merging.
+6. **Milestone 5 (4-Mode Evaluation Harness & Coding Sanity Suite):** Bundled 30-problem Python/Rust coding sanity suite (`src/kshard/eval/sanity_coding.jsonl`), 4-mode evaluation runner (`baseline`, `graphrag`, `lora_single`, `lora_stacked`) with concept recall + fail-closed `0/1/2` LLM judge prohibiting self-grading, Markdown/JSON report writer, and end-to-end two-shard (`systems.rust-async` + `systems.linux-ebpf`) integration test.

@@ -19,6 +19,9 @@ from kshard.container import (
     unpack_shard,
     validate_shard,
 )
+from kshard.eval.lora_responder import LivePEFTAdapterResponder
+from kshard.eval.report import write_eval_reports
+from kshard.eval.runner import EvalMode, ModeResponder, run_evaluation_suite
 from kshard.extract.builder import build_shard_from_raw
 from kshard.extract.prober import run_seeded_bfs_extraction
 from kshard.llm_client import (
@@ -374,9 +377,84 @@ def run_eval(
     shards: Annotated[list[Path], typer.Option("--shards", help="One or more .kshard paths.")],
     config: Annotated[Path, typer.Option("--config", help="Path to pipeline YAML config.")],
     out: Annotated[Path, typer.Option("--out", help="Output Markdown report path.")],
+    modes: Annotated[
+        str,
+        typer.Option(
+            "--modes",
+            help="Comma-separated modes (baseline,graphrag,lora_single,lora_stacked).",
+        ),
+    ] = "baseline,graphrag,lora_single,lora_stacked",
+    single_adapters: Annotated[
+        list[Path] | None,
+        typer.Option(
+            "--single-adapter",
+            help="Optional single-shard PEFT adapter dirs (ordered by --shards).",
+        ),
+    ] = None,
+    stacked_adapter: Annotated[
+        Path | None,
+        typer.Option("--stacked-adapter", help="Optional multi-shard stacked PEFT adapter dir."),
+    ] = None,
+    max_probes: Annotated[
+        int | None,
+        typer.Option("--max-probes", min=1, help="Optional cap on probes evaluated per shard."),
+    ] = None,
+    sanity_limit: Annotated[
+        int | None,
+        typer.Option("--sanity-limit", min=1, help="Optional cap on coding sanity problems."),
+    ] = None,
+    mock: Annotated[
+        bool,
+        typer.Option("--mock", help="Run deterministic offline 4-mode evaluation benchmark."),
+    ] = False,
 ) -> None:
     """Evaluate baseline, GraphRAG, single-shard LoRA, and stacked LoRA retention & sanity."""
-    raise NotImplementedError("Implemented in Milestone 5.")
+    try:
+        pipeline_cfg = load_pipeline_config(config)
+        parsed_modes = [EvalMode(tok.strip()) for tok in modes.split(",") if tok.strip()]
+        chat_client, embedder = _make_clients(pipeline_cfg, mock=mock)
+
+        custom_responders: dict[EvalMode, ModeResponder] = {}
+        if not mock and single_adapters:
+            loaded_bundles = [validate_shard(p) for p in shards]
+            mapping = {
+                b.manifest.shard_id: single_adapters[min(i, len(single_adapters) - 1)]
+                for i, b in enumerate(loaded_bundles)
+            }
+            custom_responders[EvalMode.LORA_SINGLE] = LivePEFTAdapterResponder(
+                pipeline_cfg.target_model.hf_model_id,
+                mapping,
+                single_adapters[0],
+                load_in_4bit=pipeline_cfg.lora.load_in_4bit,
+            )
+        if not mock and stacked_adapter is not None:
+            custom_responders[EvalMode.LORA_STACKED] = LivePEFTAdapterResponder(
+                pipeline_cfg.target_model.hf_model_id,
+                {},
+                stacked_adapter,
+                load_in_4bit=pipeline_cfg.lora.load_in_4bit,
+            )
+
+        report = run_evaluation_suite(
+            shards,
+            config=pipeline_cfg,
+            chat_client=chat_client,
+            embedder=embedder,
+            modes=parsed_modes,
+            custom_responders=custom_responders or None,
+            max_probes_per_shard=max_probes,
+            sanity_limit=sanity_limit,
+            mock=mock,
+        )
+        md_path, json_path = write_eval_reports(report, out)
+    except (ShardValidationError, ValueError, RuntimeError, OSError) as exc:
+        err_console.print(f"[red]EVAL FAILED:[/red] {exc}")
+        raise typer.Exit(code=1) from exc
+
+    console.print(
+        f"[green]EVALUATED[/green] modes={len(report.mode_summaries)} "
+        f"shards={report.shard_ids} -> {md_path} (+ {json_path.name})"
+    )
 
 
 def main() -> None:

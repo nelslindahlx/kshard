@@ -5,6 +5,9 @@ All notable changes to **kshard** are documented in this file.
 ## [0.1.0] - 2026-12-28
 
 ### Added
+- **Milestone 5 — 4-Mode Evaluation Harness, 30-Problem Coding Sanity Suite & Full MVP Pipeline**:
+  - Added bundled 30-problem Python/Rust coding sanity suite (`src/kshard/eval/sanity_coding.jsonl`), 4-mode evaluation runner (`src/kshard/eval/runner.py`) with `required_concepts` recall + fail-closed `0/1/2` LLM judge prohibiting self-grading, lazy live PEFT adapter responder (`src/kshard/eval/lora_responder.py`), and Markdown/JSON benchmark report writer (`src/kshard/eval/report.py`).
+  - Wired `kshard eval` CLI subcommand and verified full two-shard (`systems.rust-async` + `systems.linux-ebpf`) extract $\rightarrow$ build $\rightarrow$ validate $\rightarrow$ pack $\rightarrow$ compile-lora $\rightarrow$ 4-mode eval lifecycle (`tests/unit/test_eval_harness.py`, `tests/integration/test_full_mvp_pipeline.py`).
 - **Milestone 4 — Mode B Anti-Leakage Verbalizer & Hardware-Aware MLX/PEFT LoRA Compiler**:
   - Added bundled general coding instruction replay bank (`src/kshard/pickup/replay_bank.py`) and 4-format random-walk verbalizer (`src/kshard/pickup/verbalizer.py`) covering every shard edge $\ge 3\times$, mixing 20% general coding replay data, and enforcing mechanical zero-leakage verification (`verify_no_eval_leakage`) against `eval.jsonl`.
   - Added decoupled Apple Silicon MLX (`src/kshard/pickup/lora_mlx.py`, `scripts/train_mlx.py`) and CUDA/CPU PEFT + 4-bit NF4 QLoRA compilers plus linear/TIES multi-adapter merging (`src/kshard/pickup/lora_peft.py`, `scripts/train_peft.py`), `kshard compile-lora`, and `tests/unit/test_verbalizer_and_lora.py`.
