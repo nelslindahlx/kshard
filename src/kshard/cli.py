@@ -29,6 +29,7 @@ from kshard.llm_client import (
     OllamaEmbeddingClient,
     OpenAICompatClient,
 )
+from kshard.pickup.graphrag import GraphRAGIndex
 
 app = typer.Typer(
     name="kshard",
@@ -269,9 +270,43 @@ def query(
     shard: Annotated[Path, typer.Option("--shard", help="Path to a .kshard bundle.")],
     model: Annotated[str, typer.Option("--model", help="Target model identifier.")],
     prompt: Annotated[str, typer.Option("--prompt", help="User query prompt.")],
+    config: Annotated[
+        Path | None,
+        typer.Option("--config", help="Optional pipeline YAML config."),
+    ] = None,
+    top_k: Annotated[int, typer.Option("--top-k", min=1, help="Seed nodes to retrieve.")] = 5,
+    hops: Annotated[int, typer.Option("--hops", min=1, max=4, help="Graph traversal hops.")] = 2,
+    max_context_tokens: Annotated[
+        int, typer.Option("--max-context-tokens", min=64, help="Shard context token cap.")
+    ] = 1500,
+    show_context: Annotated[
+        bool, typer.Option("--show-context", help="Print retrieved subgraph block.")
+    ] = False,
+    mock: Annotated[
+        bool, typer.Option("--mock", help="Use deterministic offline MockLLMClient & embedder.")
+    ] = False,
 ) -> None:
     """Answer a prompt using Mode A zero-training 2-hop GraphRAG pickup."""
-    raise NotImplementedError("Implemented in Milestone 3.")
+    try:
+        pipeline_cfg = load_pipeline_config(config) if config is not None else None
+        chat_client, embedder = _make_clients(pipeline_cfg, mock=mock)
+        index = GraphRAGIndex.from_paths([shard], embedder=embedder)
+        result = index.query(
+            prompt,
+            chat_client=chat_client,
+            model_id=model,
+            top_k=top_k,
+            hops=hops,
+            max_context_tokens=max_context_tokens,
+        )
+    except (ShardValidationError, ValueError, OSError) as exc:
+        err_console.print(f"[red]QUERY FAILED:[/red] {exc}")
+        raise typer.Exit(code=1) from exc
+
+    if show_context:
+        console.print(result.subgraph.context_block)
+        console.print("")
+    console.print(result.answer)
 
 
 @app.command("compile-lora")

@@ -5,6 +5,9 @@ All notable changes to **kshard** are documented in this file.
 ## [0.1.0] - 2026-12-28
 
 ### Added
+- **Milestone 3 — Mode A Zero-Training 2-Hop GraphRAG Pickup**:
+  - Added `src/kshard/pickup/graphrag.py` (`GraphRAGIndex`, `RetrievedSubgraph`, `GraphRAGResponse`) over `networkx.MultiDiGraph` + L2-normalized `float32` node embeddings with bidirectional 2-hop confidence-ranked traversal, `max_context_tokens` budget truncation, and `[KNOWLEDGE SHARD: <id>]` prompt serialization.
+  - Wired `kshard query`, added `examples/offline_graphrag_demo.py`, and verified bidirectional 2-hop retrieval & CLI execution in `tests/unit/test_graphrag.py`.
 - **Milestone 2 — Multi-Model Seeded BFS Extraction, Canonicalization, Consensus & Bundled Eval**:
   - Added strict configuration models (`src/kshard/config.py`) and loopback-guarded OpenAI-compatible/Ollama chat & embedding clients plus deterministic offline `MockLLMClient` & `HashingEmbeddingClient` (`src/kshard/llm_client.py`).
   - Added resumable BFS prober with line-1 `CheckpointHeader` identity verification and 1-retry JSON repair (`src/kshard/extract/prober.py`), Union-Find embedding + binary LLM-judge deduplicator (`src/kshard/extract/canonicalizer.py`), cross-model `consensus_count >= 2` promotion + degree-0 orphan pruning (`src/kshard/extract/consensus.py`), 30/40/30 `single_hop`/`multi_hop`/`reverse_direction` probe sampler with `holdout_meta.json` sidecar (`src/kshard/extract/eval_gen.py`, `src/kshard/extract/builder.py`), `kshard extract` & `kshard build`, and `tests/unit/test_canonicalizer.py`.
