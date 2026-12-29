@@ -5,6 +5,9 @@ All notable changes to **kshard** are documented in this file.
 ## [0.1.0] - 2026-12-28
 
 ### Added
+- **Milestone 2 — Multi-Model Seeded BFS Extraction, Canonicalization, Consensus & Bundled Eval**:
+  - Added strict configuration models (`src/kshard/config.py`) and loopback-guarded OpenAI-compatible/Ollama chat & embedding clients plus deterministic offline `MockLLMClient` & `HashingEmbeddingClient` (`src/kshard/llm_client.py`).
+  - Added resumable BFS prober with line-1 `CheckpointHeader` identity verification and 1-retry JSON repair (`src/kshard/extract/prober.py`), Union-Find embedding + binary LLM-judge deduplicator (`src/kshard/extract/canonicalizer.py`), cross-model `consensus_count >= 2` promotion + degree-0 orphan pruning (`src/kshard/extract/consensus.py`), 30/40/30 `single_hop`/`multi_hop`/`reverse_direction` probe sampler with `holdout_meta.json` sidecar (`src/kshard/extract/eval_gen.py`, `src/kshard/extract/builder.py`), `kshard extract` & `kshard build`, and `tests/unit/test_canonicalizer.py`.
 - **Milestone 1 — `.kshard` v0.1 Spec, `core-systems-v1` Ontology, Schemas & Container**:
   - Added `src/kshard/_security.py` (`ensure_within_base`, loopback-by-default `validate_endpoint_url`, identifier/SemVer/SHA-256 validators, and zip-slip/link-safe `validate_tar_member`).
   - Added `src/kshard/ontology.py` (`NodeType` 8 types, `RelationType` 16 predicates, `to_snake_case_id`, `format_ontology_prompt_guide`) and `src/kshard/models.py` (strict `extra="forbid"` Pydantic v2 models for `ShardManifest`, `ShardNode`, `ShardEdge`, `EvalProbe`, `ShardBundle`).

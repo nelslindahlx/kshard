@@ -11,12 +11,23 @@ from rich.console import Console
 from rich.table import Table
 
 from kshard import __version__
+from kshard.config import PipelineConfig, load_pipeline_config, load_seed_pack
 from kshard.container import (
     ShardValidationError,
     inspect_shard,
     pack_shard,
     unpack_shard,
     validate_shard,
+)
+from kshard.extract.builder import build_shard_from_raw
+from kshard.extract.prober import run_seeded_bfs_extraction
+from kshard.llm_client import (
+    ChatClient,
+    EmbeddingClient,
+    HashingEmbeddingClient,
+    MockLLMClient,
+    OllamaEmbeddingClient,
+    OpenAICompatClient,
 )
 
 app = typer.Typer(
@@ -35,6 +46,28 @@ def _version_callback(value: bool) -> None:
     if value:
         console.print(f"kshard {__version__}")
         raise typer.Exit()
+
+
+def _make_clients(cfg: PipelineConfig | None, *, mock: bool) -> tuple[ChatClient, EmbeddingClient]:
+    if mock or cfg is None:
+        return MockLLMClient(), HashingEmbeddingClient()
+    chat: ChatClient = OpenAICompatClient(
+        cfg.llm.base_url,
+        api_key=cfg.llm.api_key,
+        timeout_seconds=cfg.llm.timeout_seconds,
+        allow_remote=cfg.llm.allow_remote,
+    )
+    if cfg.embeddings.provider == "hashing":
+        embedder: EmbeddingClient = HashingEmbeddingClient()
+    else:
+        embedder = OllamaEmbeddingClient(
+            cfg.embeddings.ollama_model_id,
+            base_url=cfg.llm.base_url,
+            api_key=cfg.llm.api_key,
+            timeout_seconds=cfg.llm.timeout_seconds,
+            allow_remote=cfg.llm.allow_remote,
+        )
+    return chat, embedder
 
 
 @app.callback()
@@ -58,9 +91,24 @@ def extract(
     config: Annotated[Path, typer.Option("--config", help="Path to pipeline YAML config.")],
     seeds: Annotated[Path, typer.Option("--seeds", help="Path to shard seed YAML.")],
     out: Annotated[Path, typer.Option("--out", help="Output directory for raw extractions.")],
+    mock: Annotated[
+        bool,
+        typer.Option("--mock", help="Use deterministic offline MockLLMClient."),
+    ] = False,
 ) -> None:
     """Extract raw knowledge triples from configured source models via seeded BFS."""
-    raise NotImplementedError("Implemented in Milestone 2.")
+    try:
+        pipeline_cfg = load_pipeline_config(config)
+        seed_pack = load_seed_pack(seeds)
+        chat_client, _ = _make_clients(pipeline_cfg, mock=mock)
+        meta = run_seeded_bfs_extraction(pipeline_cfg, seed_pack, out, client=chat_client)
+    except (ValueError, OSError) as exc:
+        err_console.print(f"[red]EXTRACT FAILED:[/red] {exc}")
+        raise typer.Exit(code=1) from exc
+
+    console.print(
+        f"[green]EXTRACTED[/green] {meta['shard_id']} -> {out} (models={len(meta['sources'])})"
+    )
 
 
 @app.command()
@@ -68,9 +116,36 @@ def build(
     raw: Annotated[Path, typer.Option("--raw", help="Directory with raw extraction JSONLs.")],
     shard_id: Annotated[str, typer.Option("--shard-id", help="Canonical shard identifier.")],
     out: Annotated[Path, typer.Option("--out", help="Output .kshard directory path.")],
+    config: Annotated[
+        Path | None,
+        typer.Option("--config", help="Optional pipeline YAML config."),
+    ] = None,
+    mock: Annotated[
+        bool,
+        typer.Option("--mock", help="Use deterministic offline HashingEmbeddingClient & MockLLM."),
+    ] = False,
 ) -> None:
     """Canonicalize, compute cross-model consensus, generate eval probes, and assemble a .kshard."""
-    raise NotImplementedError("Implemented in Milestone 2.")
+    try:
+        pipeline_cfg = load_pipeline_config(config) if config is not None else None
+        chat_client, embedder = _make_clients(pipeline_cfg, mock=mock or pipeline_cfg is None)
+        bundle = build_shard_from_raw(
+            raw,
+            shard_id=shard_id,
+            out_dir=out,
+            embedder=embedder,
+            config=pipeline_cfg,
+            chat_client=chat_client,
+        )
+    except (ShardValidationError, ValueError, OSError) as exc:
+        err_console.print(f"[red]BUILD FAILED:[/red] {exc}")
+        raise typer.Exit(code=1) from exc
+
+    st = bundle.manifest.stats
+    console.print(
+        f"[green]BUILT[/green] {bundle.manifest.shard_id} -> {out} "
+        f"({st.nodes} nodes, {st.edges} edges, {st.eval_probes} eval probes)"
+    )
 
 
 @app.command()
