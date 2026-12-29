@@ -24,6 +24,14 @@ from kshard.eval.report import write_eval_reports
 from kshard.eval.runner import EvalMode, ModeResponder, run_evaluation_suite
 from kshard.extract.builder import build_shard_from_raw
 from kshard.extract.prober import run_seeded_bfs_extraction
+from kshard.interop import (
+    KRShardFormatError,
+    export_kr_json,
+    export_kr_sharded,
+    kr_layer_to_kshard,
+    kshard_to_kr_layer,
+    load_kr_layer_auto,
+)
 from kshard.llm_client import (
     ChatClient,
     EmbeddingClient,
@@ -454,6 +462,101 @@ def run_eval(
     console.print(
         f"[green]EVALUATED[/green] modes={len(report.mode_summaries)} "
         f"shards={report.shard_ids} -> {md_path} (+ {json_path.name})"
+    )
+
+
+@app.command("export-kr")
+def export_kr(
+    shard: Annotated[
+        Path,
+        typer.Argument(help="Path to a .kshard directory or .kshard.tar.zst archive."),
+    ],
+    out: Annotated[
+        Path,
+        typer.Option("--out", help="Output KR v1.6.1 JSON file or sharded directory path."),
+    ],
+    sharded: Annotated[
+        bool,
+        typer.Option("--sharded", help="Export as zero-padded JSONL shards + manifest.json."),
+    ] = False,
+    shard_size: Annotated[
+        int,
+        typer.Option("--shard-size", min=1, help="Records per JSONL shard when --sharded is set."),
+    ] = 100,
+    overwrite: Annotated[
+        bool,
+        typer.Option("--overwrite", help="Overwrite existing sharded output directory."),
+    ] = False,
+) -> None:
+    """Export a .kshard bundle into a KnowledgeReduce v1.6.1 / BeliefAudit layer."""
+    try:
+        bundle = validate_shard(shard)
+        kr_layer = kshard_to_kr_layer(bundle)
+        if sharded:
+            dest = export_kr_sharded(kr_layer, out, shard_size=shard_size, overwrite=overwrite)
+        else:
+            dest = export_kr_json(kr_layer, out)
+    except (ShardValidationError, KRShardFormatError, ValueError, OSError) as exc:
+        err_console.print(f"[red]EXPORT-KR FAILED:[/red] {exc}")
+        raise typer.Exit(code=1) from exc
+
+    fmt = "sharded JSONL" if sharded else "JSON"
+    console.print(
+        f"[green]EXPORTED-KR[/green] ({fmt}) {kr_layer.layer.layer_id} -> {dest} "
+        f"(entities={len(kr_layer.entities)}, relations={len(kr_layer.relations)}, "
+        f"claims={len(kr_layer.claims)})"
+    )
+
+
+@app.command("import-kr")
+def import_kr(
+    source: Annotated[
+        Path,
+        typer.Argument(help="Path to a KR v1.6.1 / BeliefAudit JSON file or sharded directory."),
+    ],
+    out: Annotated[
+        Path,
+        typer.Option("--out", help="Output .kshard directory path."),
+    ],
+    shard_id: Annotated[
+        str | None,
+        typer.Option("--shard-id", help="Optional override shard_id."),
+    ] = None,
+    domain: Annotated[
+        str | None,
+        typer.Option("--domain", help="Optional override domain label."),
+    ] = None,
+    include_flagged: Annotated[
+        bool,
+        typer.Option(
+            "--include-flagged",
+            help="Include needs_review=True claims/relations (excluded by default).",
+        ),
+    ] = False,
+    target_probes: Annotated[
+        int,
+        typer.Option("--target-probes", min=1, help="Bundled eval probes to generate."),
+    ] = 30,
+) -> None:
+    """Import a KnowledgeReduce v1.6.1 or BeliefAudit shard into a validated .kshard bundle."""
+    try:
+        kr_layer = load_kr_layer_auto(source)
+        bundle = kr_layer_to_kshard(
+            kr_layer,
+            out,
+            shard_id=shard_id,
+            domain=domain,
+            include_flagged=include_flagged,
+            target_eval_probes=target_probes,
+        )
+    except (ShardValidationError, KRShardFormatError, ValueError, OSError) as exc:
+        err_console.print(f"[red]IMPORT-KR FAILED:[/red] {exc}")
+        raise typer.Exit(code=1) from exc
+
+    st = bundle.manifest.stats
+    console.print(
+        f"[green]IMPORTED-KR[/green] {bundle.manifest.shard_id} -> {out} "
+        f"({st.nodes} nodes, {st.edges} edges, {st.eval_probes} eval probes)"
     )
 
 

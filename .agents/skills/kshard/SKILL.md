@@ -43,6 +43,13 @@ Use the installed `kshard` package and CLI from this repository to extract, vali
    uv run kshard eval --shards shards/systems.rust-async.kshard --config configs/mvp_local.yaml --out reports/mvp_eval.md
    ```
 
+5. **Bidirectional KnowledgeReduce `v1.6.1` & BeliefAudit Interop**:
+   ```bash
+   uv run kshard export-kr shards/systems.rust-async.kshard --out work/rust_kr.json
+   uv run kshard export-kr shards/systems.rust-async.kshard --out work/rust_kr_sharded --sharded
+   uv run kshard import-kr work/rust_kr.json --out shards/imported.kshard
+   ```
+
 ## Guardrails & Invariants
 
 - Enforce the fixed `core-systems-v1` ontology (`NodeType` and `RelationType`) and SHA-256 payload checksums in `manifest.json`.
