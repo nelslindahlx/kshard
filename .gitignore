@@ -5,6 +5,7 @@ __pycache__/
 
 # Virtual environments & packaging
 .venv/
+/.venv-gpu/
 venv/
 ENV/
 /build/

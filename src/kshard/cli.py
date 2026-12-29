@@ -338,6 +338,21 @@ def compile_lora(
         int | None,
         typer.Option("--epochs", min=1, help="Override training epochs."),
     ] = None,
+    max_train_samples: Annotated[
+        int | None,
+        typer.Option(
+            "--max-train-samples",
+            min=1,
+            help="Optional cap on training rows for fast smoke runs.",
+        ),
+    ] = None,
+    python_bin: Annotated[
+        Path | None,
+        typer.Option(
+            "--python-bin",
+            help="Optional GPU virtualenv Python binary for PEFT execution.",
+        ),
+    ] = None,
     load_in_4bit: Annotated[
         bool,
         typer.Option("--load-in-4bit", help="Enable 4-bit NF4 QLoRA for 8 GB VRAM GPUs."),
@@ -359,6 +374,8 @@ def compile_lora(
             lora_cfg.backend = backend
         if epochs is not None:
             lora_cfg.epochs = epochs
+        if max_train_samples is not None:
+            lora_cfg.max_train_samples = max_train_samples
         if load_in_4bit:
             lora_cfg.load_in_4bit = True
 
@@ -368,6 +385,7 @@ def compile_lora(
             out_dir=out,
             lora_config=lora_cfg,
             dry_run=dry_run,
+            python_bin=python_bin,
         )
     except (ShardValidationError, ValueError, RuntimeError, OSError) as exc:
         err_console.print(f"[red]COMPILE-LORA FAILED:[/red] {exc}")

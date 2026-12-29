@@ -42,6 +42,24 @@ def _locate_train_peft_script() -> Path:
     raise FileNotFoundError("Could not locate train_peft.py script.")
 
 
+def resolve_peft_python_executable(explicit_python: Path | None = None) -> str:
+    """Resolve explicit Python binary, local `.venv-gpu` CUDA interpreter if present, or `sys.executable`."""
+    if explicit_python is not None:
+        resolved = explicit_python.resolve()
+        if not resolved.is_file():
+            raise FileNotFoundError(f"Requested --python-bin not found: {explicit_python}")
+        return str(resolved)
+
+    repo_root = Path(__file__).resolve().parents[3]
+    for candidate in (
+        repo_root / ".venv-gpu" / "Scripts" / "python.exe",
+        repo_root / ".venv-gpu" / "bin" / "python",
+    ):
+        if candidate.is_file():
+            return str(candidate)
+    return sys.executable
+
+
 def linear_merge_tensors(
     tensors: list[Float32Matrix],
     weights: list[float] | None = None,
@@ -106,10 +124,12 @@ def run_peft_lora_compilation(
     out_dir: Path,
     lora_config: LoRAConfig,
     dry_run: bool = False,
+    python_bin: Path | None = None,
 ) -> dict[str, Any]:
     """Write PEFT training spec + adapter manifest and invoke `scripts/train_peft.py` unless `dry_run`."""
     out_dir.mkdir(parents=True, exist_ok=True)
     script_path = _locate_train_peft_script()
+    py_exec = resolve_peft_python_executable(python_bin)
 
     spec_path = out_dir / "peft_train_spec.json"
     train_spec = {
@@ -122,12 +142,12 @@ def run_peft_lora_compilation(
     spec_path.write_text(json.dumps(train_spec, indent=2) + "\n", encoding="utf-8")
 
     cmd = [
-        sys.executable,
+        py_exec,
         str(script_path),
         "--spec",
         str(spec_path),
     ]
-    adapter_manifest = {
+    adapter_manifest: dict[str, Any] = {
         "backend": "peft",
         "base_model": base_model,
         "shard_ids": corpus_manifest_dict["shard_ids"],
@@ -138,7 +158,8 @@ def run_peft_lora_compilation(
         "dry_run": dry_run,
         "command": cmd,
     }
-    (out_dir / "adapter_manifest.json").write_text(
+    manifest_file = out_dir / "adapter_manifest.json"
+    manifest_file.write_text(
         json.dumps(adapter_manifest, indent=2, ensure_ascii=False) + "\n",
         encoding="utf-8",
     )
@@ -146,8 +167,16 @@ def run_peft_lora_compilation(
     if not dry_run:
         res = subprocess.run(cmd, capture_output=True, text=True, check=False)  # noqa: S603
         if res.returncode != 0:
-            raise RuntimeError(
-                f"PEFT LoRA training failed (exit {res.returncode}):\n{res.stderr.strip()}"
+            detail = ((res.stdout or "") + "\n" + (res.stderr or "")).strip()[-1500:]
+            raise RuntimeError(f"PEFT LoRA training failed (exit {res.returncode}):\n{detail}")
+        metrics_file = out_dir / "training_metrics.json"
+        if metrics_file.is_file():
+            adapter_manifest["training_metrics"] = json.loads(
+                metrics_file.read_text(encoding="utf-8")
+            )
+            manifest_file.write_text(
+                json.dumps(adapter_manifest, indent=2, ensure_ascii=False) + "\n",
+                encoding="utf-8",
             )
     return adapter_manifest
 
@@ -159,6 +188,7 @@ def compile_lora_from_shards(
     out_dir: Path,
     lora_config: LoRAConfig | None = None,
     dry_run: bool = False,
+    python_bin: Path | None = None,
     seed: int = 42,
 ) -> dict[str, Any]:
     """Load 1+ `.kshard` bundles, compile anti-leakage SFT + replay corpus, and run MLX or PEFT LoRA."""
@@ -188,4 +218,5 @@ def compile_lora_from_shards(
         out_dir=out_dir,
         lora_config=cfg,
         dry_run=dry_run,
+        python_bin=python_bin,
     )
