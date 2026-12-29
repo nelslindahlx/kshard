@@ -2,6 +2,13 @@
 
 All notable changes to **kshard** are documented in this file.
 
+## [Unreleased]
+
+### Added
+- **Bidirectional KnowledgeReduce `v1.6.1` & `BeliefAudit` Interoperability (`PR #1`)**:
+  - Added `src/kshard/interop/kr_schema.py` and `src/kshard/interop/bridge.py` implementing exact 25-key `KRClaim` parity, `schema_version="1.0"` JSON and zero-padded sharded JSONL (`manifest.json` + `*_00001.jsonl`) import/export, `validate_kr_layer_integrity`, and default `needs_review=True` skew filtering for `BeliefAudit` layers.
+  - Added `kshard export-kr` and `kshard import-kr` CLI commands, `tests/unit/test_kr_interop.py`, and golden contract suite `benchmarks/kr_interop_contract_benchmark.py`.
+
 ## [0.1.0] - 2026-12-28
 
 ### Added
