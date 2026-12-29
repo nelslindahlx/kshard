@@ -127,6 +127,7 @@ class LoRAConfig(StrictModel):
     learning_rate: float = Field(default=1.0e-4, gt=0.0)
     lr_scheduler: str = Field(default="cosine")
     epochs: int = Field(default=3, ge=1)
+    max_train_samples: int | None = Field(default=None, ge=1)
     batch_size: int = Field(default=2, ge=1)
     gradient_accumulation_steps: int = Field(default=4, ge=1)
     min_edge_walk_coverage: int = Field(default=3, ge=1)

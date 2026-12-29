@@ -5,6 +5,9 @@ All notable changes to **kshard** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **4-Bit NF4 QLoRA 8 GB VRAM Hardening & Telemetry (`PR #2`)**:
+  - Updated `scripts/train_peft.py` with `peft.prepare_model_for_kbit_training`, chat-template `"text"` pre-rendering, cross-version `trl.SFTConfig` / `SFTTrainer` signature handling, `max_train_samples` smoke slicing, and `training_metrics.json` (`train_loss`, `peak_vram_mb`, `wall_time_seconds`, `device`).
+  - Added `--max-train-samples` and `--python-bin` (with automatic `/.venv-gpu/` CUDA interpreter discovery) to `kshard compile-lora`, plus `tests/unit/test_qlora_hardening.py` bringing `LivePEFTAdapterResponder` to 100% unit test coverage.
 - **Bidirectional KnowledgeReduce `v1.6.1` & `BeliefAudit` Interoperability (`PR #1`)**:
   - Added `src/kshard/interop/kr_schema.py` and `src/kshard/interop/bridge.py` implementing exact 25-key `KRClaim` parity, `schema_version="1.0"` JSON and zero-padded sharded JSONL (`manifest.json` + `*_00001.jsonl`) import/export, `validate_kr_layer_integrity`, and default `needs_review=True` skew filtering for `BeliefAudit` layers.
   - Added `kshard export-kr` and `kshard import-kr` CLI commands, `tests/unit/test_kr_interop.py`, and golden contract suite `benchmarks/kr_interop_contract_benchmark.py`.

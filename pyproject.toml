@@ -51,6 +51,7 @@ embeddings = [
 ]
 peft = [
   "accelerate>=0.33",
+  "bitsandbytes>=0.43; sys_platform != 'darwin'",
   "datasets>=2.20",
   "peft>=0.12",
   "torch>=2.2",
@@ -94,6 +95,7 @@ packages = ["src/kshard"]
 [tool.hatch.build.targets.sdist]
 exclude = [
   ".venv/**",
+  "/.venv-gpu/**",
   ".git/**",
   "/work/**",
   "/shards/**",
