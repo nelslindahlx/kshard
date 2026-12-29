@@ -2,13 +2,22 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Annotated
 
 import typer
 from rich.console import Console
+from rich.table import Table
 
 from kshard import __version__
+from kshard.container import (
+    ShardValidationError,
+    inspect_shard,
+    pack_shard,
+    unpack_shard,
+    validate_shard,
+)
 
 app = typer.Typer(
     name="kshard",
@@ -19,6 +28,7 @@ app = typer.Typer(
     no_args_is_help=True,
 )
 console = Console()
+err_console = Console(stderr=True)
 
 
 def _version_callback(value: bool) -> None:
@@ -69,18 +79,41 @@ def validate(
         Path,
         typer.Argument(help="Path to a .kshard directory or .kshard.tar.zst archive."),
     ],
+    no_orphans: Annotated[
+        bool,
+        typer.Option("--no-orphans", help="Fail if any node has degree 0."),
+    ] = False,
 ) -> None:
     """Validate schemas, ontology constraints, referential integrity, and SHA-256 checksums."""
-    raise NotImplementedError("Implemented in Milestone 1.")
+    try:
+        bundle = validate_shard(shard, require_no_orphans=no_orphans)
+    except (ShardValidationError, ValueError, OSError) as exc:
+        err_console.print(f"[red]INVALID:[/red] {exc}")
+        raise typer.Exit(code=1) from exc
+
+    stats = bundle.manifest.stats
+    console.print(
+        f"[green]VALID[/green] {bundle.manifest.shard_id} v{bundle.manifest.version} "
+        f"({stats.nodes} nodes, {stats.edges} edges, {stats.eval_probes} eval probes; "
+        f"ontology={bundle.manifest.ontology})"
+    )
 
 
 @app.command()
 def pack(
     shard: Annotated[Path, typer.Argument(help="Path to an uncompressed .kshard directory.")],
     out: Annotated[Path, typer.Option("--out", help="Output .kshard.tar.zst archive path.")],
+    level: Annotated[int, typer.Option("--level", min=1, max=19, help="Zstd level.")] = 3,
 ) -> None:
     """Pack a validated .kshard directory into a Zstandard-compressed tarball."""
-    raise NotImplementedError("Implemented in Milestone 1.")
+    try:
+        archive = pack_shard(shard, out, compression_level=level)
+    except (ShardValidationError, ValueError, OSError) as exc:
+        err_console.print(f"[red]PACK FAILED:[/red] {exc}")
+        raise typer.Exit(code=1) from exc
+
+    size_kb = archive.stat().st_size / 1024.0
+    console.print(f"[green]PACKED[/green] {archive} ({size_kb:.1f} KiB)")
 
 
 @app.command()
@@ -89,7 +122,16 @@ def unpack(
     out: Annotated[Path, typer.Option("--out", help="Destination .kshard directory path.")],
 ) -> None:
     """Unpack and verify a .kshard.tar.zst archive."""
-    raise NotImplementedError("Implemented in Milestone 1.")
+    try:
+        bundle = unpack_shard(archive, out)
+    except (ShardValidationError, ValueError, OSError) as exc:
+        err_console.print(f"[red]UNPACK FAILED:[/red] {exc}")
+        raise typer.Exit(code=1) from exc
+
+    console.print(
+        f"[green]UNPACKED[/green] {bundle.manifest.shard_id} -> {out} "
+        f"({bundle.manifest.stats.nodes} nodes, {bundle.manifest.stats.edges} edges)"
+    )
 
 
 @app.command()
@@ -98,9 +140,53 @@ def inspect(
         Path,
         typer.Argument(help="Path to a .kshard directory or .kshard.tar.zst archive."),
     ],
+    as_json: Annotated[
+        bool,
+        typer.Option("--json", help="Emit machine-readable JSON inspection summary."),
+    ] = False,
 ) -> None:
     """Display manifest metadata, node/edge type distributions, and eval probe stats."""
-    raise NotImplementedError("Implemented in Milestone 1.")
+    try:
+        summary = inspect_shard(shard)
+    except (ShardValidationError, ValueError, OSError) as exc:
+        err_console.print(f"[red]INSPECT FAILED:[/red] {exc}")
+        raise typer.Exit(code=1) from exc
+
+    if as_json:
+        console.print_json(json.dumps(summary))
+        return
+
+    meta_table = Table(title=f"kshard Inspect: {summary['shard_id']} (v{summary['version']})")
+    meta_table.add_column("Field", style="cyan", no_wrap=True)
+    meta_table.add_column("Value", style="white")
+    meta_table.add_row("Title", str(summary["title"]))
+    meta_table.add_row("Domain / Ontology", f"{summary['domain']} / {summary['ontology']}")
+    meta_table.add_row("Spec / License", f"{summary['spec_version']} / {summary['license']}")
+    meta_table.add_row("Created At", str(summary["created_at"]))
+    stats = summary["stats"]
+    meta_table.add_row(
+        "Counts",
+        f"{stats['nodes']} nodes | {stats['edges']} edges | {stats['eval_probes']} eval probes",
+    )
+    health = summary["graph_health"]
+    meta_table.add_row(
+        "Graph Health",
+        f"orphans={health['orphan_node_count']}, mean_deg={health['mean_degree']}, "
+        f"mean_conf={health['mean_confidence']}, min_consensus={health['min_consensus_count']}",
+    )
+    meta_table.add_row(
+        "Node Types",
+        ", ".join(f"{k}:{v}" for k, v in summary["node_types"].items()) or "none",
+    )
+    meta_table.add_row(
+        "Relations",
+        ", ".join(f"{k}:{v}" for k, v in summary["relation_types"].items()) or "none",
+    )
+    meta_table.add_row(
+        "Eval Probes",
+        ", ".join(f"{k}:{v}" for k, v in summary["probe_types"].items()) or "none",
+    )
+    console.print(meta_table)
 
 
 @app.command()

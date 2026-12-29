@@ -83,6 +83,12 @@ Issues = "https://github.com/nelslindahlx/kshard/issues"
 [tool.hatch.build.targets.wheel]
 packages = ["src/kshard"]
 
+[tool.hatch.build.targets.wheel.force-include]
+"schemas/manifest.schema.json" = "kshard/schemas/manifest.schema.json"
+"schemas/node.schema.json" = "kshard/schemas/node.schema.json"
+"schemas/edge.schema.json" = "kshard/schemas/edge.schema.json"
+"schemas/eval.schema.json" = "kshard/schemas/eval.schema.json"
+
 [tool.hatch.build.targets.sdist]
 exclude = [
   ".venv/**",

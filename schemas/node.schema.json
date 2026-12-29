@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kshard.org/schemas/v0.1/node.schema.json",
+  "title": "ShardNode",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "type", "label", "aliases", "summary"],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$"
+    },
+    "type": {
+      "type": "string",
+      "enum": [
+        "Concept",
+        "Tool",
+        "Protocol",
+        "Mechanism",
+        "DataStructure",
+        "Runtime",
+        "ErrorMode",
+        "API"
+      ]
+    },
+    "label": {
+      "type": "string",
+      "minLength": 1
+    },
+    "aliases": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1
+    }
+  }
+}

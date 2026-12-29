@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kshard.org/schemas/v0.1/manifest.schema.json",
+  "title": "ShardManifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "spec_version",
+    "shard_id",
+    "version",
+    "title",
+    "domain",
+    "ontology",
+    "created_at",
+    "license",
+    "sources",
+    "stats",
+    "checksums"
+  ],
+  "properties": {
+    "spec_version": {
+      "type": "string",
+      "const": "0.1.0"
+    },
+    "shard_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(?:[._-][a-z0-9]+)*$"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?$"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "domain": {
+      "type": "string",
+      "minLength": 1
+    },
+    "ontology": {
+      "type": "string",
+      "enum": ["core-systems-v1"]
+    },
+    "created_at": {
+      "type": "string",
+      "minLength": 10
+    },
+    "license": {
+      "type": "string",
+      "minLength": 1
+    },
+    "sources": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["model_id", "quantization", "role"],
+        "properties": {
+          "model_id": { "type": "string", "minLength": 1 },
+          "quantization": { "type": "string", "minLength": 1 },
+          "role": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "stats": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["nodes", "edges", "eval_probes"],
+      "properties": {
+        "nodes": { "type": "integer", "minimum": 0 },
+        "edges": { "type": "integer", "minimum": 0 },
+        "eval_probes": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "checksums": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["nodes.jsonl", "edges.jsonl", "eval.jsonl"],
+      "properties": {
+        "nodes.jsonl": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+        "edges.jsonl": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+        "eval.jsonl": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" }
+      }
+    }
+  }
+}

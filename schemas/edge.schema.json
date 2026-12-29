@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kshard.org/schemas/v0.1/edge.schema.json",
+  "title": "ShardEdge",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "src",
+    "rel",
+    "dst",
+    "confidence",
+    "consensus_count",
+    "sources",
+    "evidence"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "src": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$"
+    },
+    "rel": {
+      "type": "string",
+      "enum": [
+        "DEPENDS_ON",
+        "PART_OF",
+        "IMPLEMENTS",
+        "REPLACES",
+        "PREVENTS",
+        "CAUSES",
+        "EXECUTES_IN",
+        "ALLOCATES",
+        "BYPASSES",
+        "USES",
+        "GUARANTEES",
+        "CONTRASTS_WITH",
+        "EXTENDS",
+        "CONSTRAINS",
+        "OUTPUTS",
+        "TRANSFORMS"
+      ]
+    },
+    "dst": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$"
+    },
+    "confidence": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 1.0
+    },
+    "consensus_count": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "sources": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "evidence": {
+      "type": "string",
+      "minLength": 1
+    }
+  }
+}

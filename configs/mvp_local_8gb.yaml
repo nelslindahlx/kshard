@@ -1,0 +1,77 @@
+# kshard v0.1 Local Configuration — 8 GB VRAM GPU-Resident Profile (RTX 3070 Ti)
+
+llm:
+  provider: ollama
+  base_url: "http://localhost:11434/v1"
+  api_key: "ollama"
+  timeout_seconds: 120
+
+source_models:
+  - model_id: "qwen3.5:9b"
+    quantization: "Q4_K_M"
+    role: "extractor"
+  - model_id: "qwen2.5:7b"
+    fallback_model_id: "llama3:8b"
+    quantization: "Q4_K_M"
+    role: "extractor"
+
+target_model:
+  hf_model_id: "Qwen/Qwen2.5-3B-Instruct"
+  mlx_model_id: "mlx-community/Qwen2.5-3B-Instruct-4bit"
+  ollama_model_id: "qwen2.5:3b-instruct"
+
+embeddings:
+  provider: ollama
+  ollama_model_id: "nomic-embed-text"
+  hf_fallback_model_id: "BAAI/bge-small-en-v1.5"
+
+extraction:
+  ontology: "core-systems-v1"
+  max_depth: 2
+  max_nodes_per_model: 300
+  relations_per_node_min: 5
+  relations_per_node_max: 8
+  max_retries: 1
+
+canonicalization:
+  similarity_threshold: 0.88
+  llm_judge_low_threshold: 0.82
+  enable_llm_judge: true
+  min_consensus_count: 2
+
+eval_generation:
+  target_probes: 80
+  single_hop_ratio: 0.30
+  multi_hop_ratio: 0.40
+  reverse_direction_ratio: 0.30
+
+graphrag:
+  top_k: 5
+  hops: 2
+  max_context_tokens: 1500
+
+lora:
+  backend: "auto"
+  load_in_4bit: true
+  gradient_checkpointing: true
+  max_seq_length: 1024
+  rank: 16
+  alpha: 32
+  dropout: 0.05
+  target_modules:
+    - q_proj
+    - k_proj
+    - v_proj
+    - o_proj
+    - gate_proj
+    - up_proj
+    - down_proj
+  learning_rate: 1.0e-4
+  lr_scheduler: "cosine"
+  epochs: 2
+  batch_size: 1
+  gradient_accumulation_steps: 8
+  min_edge_walk_coverage: 3
+  walk_min_length: 2
+  walk_max_length: 4
+  replay_mix_ratio: 0.20

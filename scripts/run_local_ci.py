@@ -50,7 +50,7 @@ def _stage_unit(py: str, timings: list[tuple[str, float, int]]) -> int:
 
 
 def _stage_test_cov(py: str, timings: list[tuple[str, float, int]]) -> int:
-    return _run_step(
+    rc = _run_step(
         "test:coverage",
         [
             py,
@@ -60,6 +60,13 @@ def _stage_test_cov(py: str, timings: list[tuple[str, float, int]]) -> int:
             "--cov-report=term-missing",
             f"--cov-fail-under={COV_FAIL_UNDER}",
         ],
+        timings,
+    )
+    if rc != 0:
+        return rc
+    return _run_step(
+        "test:cov-gate",
+        [py, "-m", "coverage", "report", f"--fail-under={COV_FAIL_UNDER}"],
         timings,
     )
 
