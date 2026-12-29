@@ -1,0 +1,25 @@
+shard_id: systems.linux-ebpf
+title: "Linux Networking & eBPF"
+domain: "coding-systems"
+ontology: "core-systems-v1"
+seeds:
+  - eBPF
+  - eBPF Verifier
+  - eBPF Maps
+  - XDP (eXpress Data Path)
+  - tc (Traffic Control)
+  - sk_buff
+  - epoll
+  - io_uring
+  - Netfilter
+  - Linux Network Namespace
+  - veth Pair
+  - Ring Buffer (BPF_MAP_TYPE_RINGBUF)
+  - kprobes and uprobes
+  - Tracepoints
+  - BPF Type Format (BTF)
+  - CO-RE (Compile Once - Run Everywhere)
+  - NIC Driver RX Ring
+  - Zero-Copy Networking
+  - Socket Filter
+  - cgroup BPF Hooks

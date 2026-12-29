@@ -1,0 +1,143 @@
+[build-system]
+requires = ["hatchling>=1.24"]
+build-backend = "hatchling.build"
+
+[project]
+name = "kshard"
+version = "0.1.0"
+description = "Open, model-agnostic portable knowledge graph shard standard (.kshard) and local extraction, GraphRAG, and LoRA pickup pipeline."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { file = "LICENSE" }
+authors = [
+  { name = "Nels Lindahl", email = "nelsl@nelslindahl.com" },
+]
+keywords = [
+  "knowledge-graph",
+  "graphrag",
+  "lora",
+  "distillation",
+  "open-weight-models",
+  "kshard",
+]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "Intended Audience :: Science/Research",
+  "License :: OSI Approved :: Apache Software License",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+  "Typing :: Typed",
+]
+
+dependencies = [
+  "httpx>=0.27,<1",
+  "jsonschema>=4.21,<5",
+  "networkx>=3.2,<4",
+  "numpy>=1.26,<3",
+  "pydantic>=2.7,<3",
+  "pyyaml>=6.0,<7",
+  "rich>=13.7,<16",
+  "typer>=0.12,<1",
+  "zstandard>=0.22,<1",
+]
+
+[project.optional-dependencies]
+embeddings = [
+  "sentence-transformers>=3.0",
+]
+peft = [
+  "accelerate>=0.33",
+  "datasets>=2.20",
+  "peft>=0.12",
+  "torch>=2.2",
+  "transformers>=4.44",
+  "trl>=0.10",
+]
+mlx = [
+  "mlx-lm>=0.20; sys_platform == 'darwin' and platform_machine == 'arm64'",
+]
+dev = [
+  "mypy>=1.11",
+  "pip-audit>=2.7",
+  "pytest>=8.2",
+  "pytest-cov>=5.0",
+  "respx>=0.21",
+  "ruff>=0.6",
+  "types-PyYAML",
+  "types-jsonschema",
+  "types-networkx",
+]
+
+[project.scripts]
+kshard = "kshard.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/nelslindahlx/kshard"
+Repository = "https://github.com/nelslindahlx/kshard"
+Issues = "https://github.com/nelslindahlx/kshard/issues"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/kshard"]
+
+[tool.hatch.build.targets.sdist]
+exclude = [
+  ".venv/**",
+  ".git/**",
+  "/work/**",
+  "/shards/**",
+  "/adapters/**",
+  "/reports/**",
+]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+
+[tool.ruff.lint]
+select = [
+  "E",
+  "F",
+  "W",
+  "I",
+  "B",
+  "UP",
+  "S",
+  "SIM",
+  "RUF",
+]
+ignore = [
+  "E501",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = ["S101", "S105", "S106"]
+"benchmarks/**/*.py" = ["S101"]
+"examples/**/*.py" = ["S101"]
+"scripts/**/*.py" = ["S603", "S607"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+warn_unused_configs = true
+plugins = ["pydantic.mypy"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "."]
+python_files = "test_*.py"
+addopts = "-q --strict-markers"
+
+[tool.coverage.run]
+source = ["src/kshard"]
+
+[tool.coverage.report]
+exclude_lines = [
+  "pragma: no cover",
+  "if TYPE_CHECKING:",
+  "if __name__ == .__main__.:",
+  "raise NotImplementedError",
+]

@@ -1,0 +1,41 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments & packaging
+.venv/
+venv/
+ENV/
+/build/
+/dist/
+*.egg-info/
+
+# Test, lint, typecheck & coverage caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.hypothesis/
+.coverage
+coverage.xml
+/htmlcov/
+
+# Root-anchored pipeline working directories & generated artifacts
+# (Anchored with leading `/` so package modules under `src/kshard/` are never ignored)
+/work/
+/shards/
+/adapters/
+/reports/
+*.kshard/
+*.kshard.tar.zst
+
+# Stray local databases
+*.db
+*.db-wal
+*.db-shm
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

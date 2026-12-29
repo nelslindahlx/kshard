@@ -1,0 +1,25 @@
+shard_id: systems.rust-async
+title: "Rust Async, Ownership & Concurrency"
+domain: "coding-systems"
+ontology: "core-systems-v1"
+seeds:
+  - Ownership
+  - Borrow Checker
+  - Lifetimes
+  - Send Trait
+  - Sync Trait
+  - Pin and Unpin
+  - Future Trait
+  - Poll Enum
+  - Waker
+  - Tokio Runtime
+  - Work-Stealing Scheduler
+  - Async/Await State Machine
+  - Arc and Mutex
+  - RwLock
+  - mpsc Channel
+  - Structured Concurrency
+  - Cancellation Safety
+  - Zero-Cost Abstractions
+  - Drop Trait
+  - Interior Mutability (RefCell)

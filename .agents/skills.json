@@ -1,0 +1,15 @@
+{
+  "skills": [
+    {
+      "name": "kshard",
+      "canonical_path": ".agents/skills/kshard/SKILL.md",
+      "is_active": true,
+      "related_skills": [],
+      "metadata": {
+        "hermes": {
+          "tags": ["knowledge-graph", "graphrag", "lora", "distillation", "open-weight-models", "kshard"]
+        }
+      }
+    }
+  ]
+}

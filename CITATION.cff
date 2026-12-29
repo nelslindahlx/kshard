@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "If you use kshard in your research or engineering pipelines, please cite the software below."
+authors:
+  - family-names: "Lindahl"
+    given-names: "Nels"
+    orcid: "https://orcid.org/0000-0002-1855-6096"
+title: "kshard: Portable Knowledge Graph Shard Standard and Local GraphRAG / LoRA Pickup Pipeline"
+version: "0.1.0"
+date-released: "2026-12-28"
+license: "Apache-2.0"
+repository-code: "https://github.com/nelslindahlx/kshard"
+url: "https://github.com/nelslindahlx/kshard"
+keywords:
+  - "knowledge-graph"
+  - "graphrag"
+  - "lora"
+  - "open-weight-models"
+  - "distillation"
+  - "kshard"
