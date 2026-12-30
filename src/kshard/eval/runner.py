@@ -288,6 +288,41 @@ class MockEvaluationClient:
         )
 
 
+def _select_stratified_probes(
+    probes: list[EvalProbe],
+    max_probes: int | None,
+) -> list[EvalProbe]:
+    """Select up to `max_probes` preserving balanced round-robin representation across probe types."""
+    if max_probes is None or max_probes >= len(probes):
+        return probes
+    buckets: dict[ProbeType, list[EvalProbe]] = {
+        ProbeType.SINGLE_HOP: [],
+        ProbeType.MULTI_HOP: [],
+        ProbeType.REVERSE_DIRECTION: [],
+    }
+    for probe in probes:
+        buckets[probe.probe_type].append(probe)
+
+    selected: list[EvalProbe] = []
+    idx = 0
+    ordered_types = (
+        ProbeType.SINGLE_HOP,
+        ProbeType.MULTI_HOP,
+        ProbeType.REVERSE_DIRECTION,
+    )
+    while len(selected) < max_probes:
+        added_any = False
+        for ptype in ordered_types:
+            bucket = buckets[ptype]
+            if idx < len(bucket) and len(selected) < max_probes:
+                selected.append(bucket[idx])
+                added_any = True
+        if not added_any:
+            break
+        idx += 1
+    return selected
+
+
 def evaluate_responder_on_bundles(
     *,
     mode: EvalMode,
@@ -308,11 +343,7 @@ def evaluate_responder_on_bundles(
     judge_scores: list[int] = []
 
     for bundle in bundles:
-        probes = (
-            bundle.eval_probes[:max_probes_per_shard]
-            if max_probes_per_shard is not None
-            else bundle.eval_probes
-        )
+        probes = _select_stratified_probes(bundle.eval_probes, max_probes_per_shard)
         for probe in probes:
             cand = responder.answer(shard_id=bundle.manifest.shard_id, question=probe.question)
             recall = score_required_concepts_recall(cand, probe.required_concepts)

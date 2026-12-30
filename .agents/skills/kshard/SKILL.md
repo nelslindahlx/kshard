@@ -1,7 +1,7 @@
 ---
 name: kshard
 description: "Extract, validate, pack, inspect, query (2-hop GraphRAG), compile (MLX/PEFT LoRA), and evaluate portable .kshard knowledge graph shards from open-weight models."
-version: 0.2.0
+version: 0.3.0
 author: Nels Lindahl
 license: Apache-2.0
 platforms: [linux, macos, windows]
@@ -48,6 +48,11 @@ Use the installed `kshard` package and CLI from this repository to extract, vali
    uv run kshard export-kr shards/systems.rust-async.kshard --out work/rust_kr.json
    uv run kshard export-kr shards/systems.rust-async.kshard --out work/rust_kr_sharded --sharded
    uv run kshard import-kr work/rust_kr.json --out shards/imported.kshard
+   ```
+
+6. **Start the Workspace-Sandboxed `stdio` MCP Server**:
+   ```bash
+   uv run kshard mcp --workspace-root .
    ```
 
 ## Guardrails & Invariants

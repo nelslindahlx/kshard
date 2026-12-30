@@ -42,6 +42,7 @@ kshard merge-lora --adapters adapters/rust_async_lora --adapters adapters/linux_
 kshard eval --shards shards/systems.rust-async.kshard --config configs/mvp_local_8gb.yaml --hf-local --single-adapter adapters/rust_async_lora --stacked-adapter adapters/stacked_ties_lora --out reports/mvp_eval.md
 kshard export-kr shards/systems.rust-async.kshard --out work/rust_async_kr.json
 kshard import-kr work/rust_async_kr.json --out shards/imported.rust-async.kshard
+kshard mcp --workspace-root .
 ```
 
 ## Implementation Milestones

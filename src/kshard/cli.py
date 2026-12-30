@@ -41,6 +41,7 @@ from kshard.llm_client import (
     OllamaEmbeddingClient,
     OpenAICompatClient,
 )
+from kshard.mcp import KShardMCPServer
 from kshard.pickup.graphrag import GraphRAGIndex
 from kshard.pickup.lora_peft import compile_lora_from_shards, merge_peft_adapters_on_disk
 
@@ -690,6 +691,21 @@ def import_kr(
         f"[green]IMPORTED-KR[/green] {bundle.manifest.shard_id} -> {out} "
         f"({st.nodes} nodes, {st.edges} edges, {st.eval_probes} eval probes)"
     )
+
+
+@app.command("mcp")
+def run_mcp(
+    workspace_root: Annotated[
+        Path,
+        typer.Option(
+            "--workspace-root",
+            help="Base directory sandboxing all MCP file & shard operations.",
+        ),
+    ] = Path("."),
+) -> None:
+    """Start the zero-dependency workspace-sandboxed JSON-RPC 2.0 stdio MCP server."""
+    server = KShardMCPServer(workspace_root=workspace_root)
+    server.serve_stdio()
 
 
 def main() -> None:
