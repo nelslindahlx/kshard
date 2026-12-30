@@ -92,6 +92,7 @@ packages = ["src/kshard"]
 "scripts/train_peft.py" = "kshard/pickup/scripts/train_peft.py"
 "scripts/train_mlx.py" = "kshard/pickup/scripts/train_mlx.py"
 "scripts/eval_hf_local.py" = "kshard/eval/scripts/eval_hf_local.py"
+"scripts/embed_hf_local.py" = "kshard/scripts/embed_hf_local.py"
 
 [tool.hatch.build.targets.sdist]
 exclude = [

@@ -32,7 +32,7 @@ Every file and directory argument passed to MCP tools is strictly sandboxed insi
 
 ---
 
-## Available MCP Tools (8)
+## Available MCP Tools (10)
 
 | Tool | Purpose |
 | :--- | :--- |
@@ -44,6 +44,8 @@ Every file and directory argument passed to MCP tools is strictly sandboxed insi
 | `export_kr_layer` | Export a `.kshard` bundle into a KnowledgeReduce `v1.6.1` / `BeliefAudit` JSON file or sharded JSONL directory. |
 | `import_kr_layer` | Import a KnowledgeReduce `v1.6.1` / `BeliefAudit` layer into a validated `.kshard` bundle (`needs_review` excluded by default). |
 | `list_lora_adapters` | Discover compiled, GPU-trained, and TIES-merged Mode B LoRA adapters under `adapters_root`. |
+| `diff_shards` | Structural & confidence diff between two `.kshard` bundles (added/removed nodes & edges, confidence shifts, predicate conflicts). |
+| `compose_shards` | Compose 2+ `.kshard` bundles via `union`, `intersection`, or `difference` into a validated zero-orphan shard. |
 
 ---
 

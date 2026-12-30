@@ -2,6 +2,14 @@
 
 All notable changes to **kshard** are documented in this file.
 
+## [Unreleased]
+
+### Added
+- **Dense Neural HF Embeddings (`BAAI/bge-small-en-v1.5`), Shard Algebra (`kshard diff` & `kshard compose`), and 10-Tool MCP Parity (`PR #6`)**:
+  - Added `scripts/embed_hf_local.py` and `HFSubprocessEmbeddingClient` (`embeddings.provider: huggingface`) for GPU/CPU CLS-pooled L2-normalized `BAAI/bge-small-en-v1.5` dense neural embeddings without adding `torch`/`transformers` to core dependencies, plus `/api/embed` native fallback in `OllamaEmbeddingClient`.
+  - Added `src/kshard/compose.py` (`diff_shards`, `render_shard_diff_markdown`, `compose_shards` supporting `union`, `intersection`, and `difference` with automatic zero-orphan verification and fresh `eval.jsonl` probe synthesis) and `kshard diff` / `kshard compose` CLI commands.
+  - Added `diff_shards` and `compose_shards` tools to `KShardMCPServer` (10 workspace-sandboxed MCP tools total).
+
 ## [0.3.0] - 2026-12-29
 
 ### Added & Hardened
