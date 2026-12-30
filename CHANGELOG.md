@@ -2,9 +2,13 @@
 
 All notable changes to **kshard** are documented in this file.
 
-## [Unreleased]
+## [0.3.0] - 2026-12-29
 
-### Added
+### Added & Hardened
+- **Zero-Dependency Workspace-Sandboxed `stdio` MCP Server & Stratified Eval Sampling (`PR #5`)**:
+  - Added `src/kshard/mcp/server.py` (`KShardMCPServer`, `kshard mcp --workspace-root .`, `docs/mcp_antigravity.md`, and `tests/unit/test_mcp_server.py`) implementing newline-delimited JSON-RPC 2.0 over `stdio` with 8 `ensure_within_base`-sandboxed tools (`list_shards`, `inspect_shard`, `validate_shard`, `query_subgraph`, `list_eval_probes`, `export_kr_layer`, `import_kr_layer`, `list_lora_adapters`), 3 resources, and 2 agent workflow prompts while keeping `mcp` outside core `project.dependencies`.
+  - Updated `src/kshard/eval/runner.py` (`_select_stratified_probes`) so `--max-probes` subset benchmarks sample round-robin across `single_hop`, `multi_hop`, and `reverse_direction` probes instead of slicing only the leading `single_hop` block.
+  - Verified live two-shard RTX 3070 Ti benchmark: trained `systems.linux-ebpf` 4-bit NF4 QLoRA in `35.85s` (`3,317.5 MiB` peak VRAM), TIES-merged all `504` `BF16` `.safetensors` tensors on disk (`kshard merge-lora --method ties`), and executed `kshard eval --hf-local` across all 4 modes on `Qwen/Qwen2.5-3B-Instruct` (Mode A 2-hop GraphRAG lifting retention from `55.0%` $\rightarrow$ `80.0%` with `100.0%` coding sanity across all 4 modes).
 - **Pure-NumPy `.safetensors` TIES/Linear Adapter Merger & Unified Single-Load HF 4-Bit Evaluator (`PR #4`)**:
   - Added `src/kshard/pickup/safetensors_io.py` (`F32`, `F16`, `BF16` reader/writer without requiring `torch` in core CI), `merge_peft_adapters_on_disk` in `src/kshard/pickup/lora_peft.py`, and `kshard merge-lora --method ties|linear`.
   - Added persistent single-load HuggingFace 4-bit NF4 base + multi-adapter worker (`scripts/eval_hf_local.py`, `src/kshard/eval/hf_local.py`) and `kshard eval --hf-local` so `baseline`, `graphrag`, `lora_single`, and `lora_stacked` evaluate on the exact same in-VRAM 4-bit checkpoint (`tests/unit/test_safetensors_and_hf_eval.py`).

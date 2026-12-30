@@ -9,7 +9,7 @@ from pathlib import Path
 
 import yaml
 
-EXPECTED_VERSION = "0.2.0"
+EXPECTED_VERSION = "0.3.0"
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
