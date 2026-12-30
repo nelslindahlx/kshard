@@ -2,6 +2,13 @@
 
 All notable changes to **kshard** are documented in this file.
 
+## [Unreleased]
+
+### Added
+- **Pure-NumPy `.safetensors` TIES/Linear Adapter Merger & Unified Single-Load HF 4-Bit Evaluator (`PR #4`)**:
+  - Added `src/kshard/pickup/safetensors_io.py` (`F32`, `F16`, `BF16` reader/writer without requiring `torch` in core CI), `merge_peft_adapters_on_disk` in `src/kshard/pickup/lora_peft.py`, and `kshard merge-lora --method ties|linear`.
+  - Added persistent single-load HuggingFace 4-bit NF4 base + multi-adapter worker (`scripts/eval_hf_local.py`, `src/kshard/eval/hf_local.py`) and `kshard eval --hf-local` so `baseline`, `graphrag`, `lora_single`, and `lora_stacked` evaluate on the exact same in-VRAM 4-bit checkpoint (`tests/unit/test_safetensors_and_hf_eval.py`).
+
 ## [0.2.0] - 2026-12-29
 
 ### Added & Verified

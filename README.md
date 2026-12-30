@@ -38,7 +38,8 @@ kshard pack shards/systems.rust-async.kshard --out shards/systems.rust-async.ksh
 kshard inspect shards/systems.rust-async.kshard
 kshard query --shard shards/systems.rust-async.kshard --model Qwen/Qwen2.5-3B-Instruct --prompt "..."
 kshard compile-lora --shards shards/systems.rust-async.kshard --base-model Qwen/Qwen2.5-3B-Instruct --out adapters/rust_async_lora
-kshard eval --shards shards/systems.rust-async.kshard --config configs/mvp_local.yaml --out reports/mvp_eval.md
+kshard merge-lora --adapters adapters/rust_async_lora --adapters adapters/linux_ebpf_lora --method ties --out adapters/stacked_ties_lora
+kshard eval --shards shards/systems.rust-async.kshard --config configs/mvp_local_8gb.yaml --hf-local --single-adapter adapters/rust_async_lora --stacked-adapter adapters/stacked_ties_lora --out reports/mvp_eval.md
 kshard export-kr shards/systems.rust-async.kshard --out work/rust_async_kr.json
 kshard import-kr work/rust_async_kr.json --out shards/imported.rust-async.kshard
 ```
