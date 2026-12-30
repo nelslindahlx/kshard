@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib
+import importlib.util
 from pathlib import Path
 from typing import Any
 
@@ -30,9 +31,11 @@ class LivePEFTAdapterResponder:
 
         use_cuda = bool(torch.cuda.is_available())
         dtype = torch.float16 if use_cuda else torch.float32
-        kwargs: dict[str, Any] = {"torch_dtype": dtype}
+        kwargs: dict[str, Any] = {"dtype": dtype}
+        if importlib.util.find_spec("triton") is None:
+            kwargs["use_kernels"] = False
         if use_cuda:
-            kwargs["device_map"] = "auto"
+            kwargs["device_map"] = {"": 0}
         if load_in_4bit and use_cuda:
             kwargs["quantization_config"] = transformers.BitsAndBytesConfig(
                 load_in_4bit=True,
