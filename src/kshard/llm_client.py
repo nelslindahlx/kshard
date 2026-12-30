@@ -5,6 +5,9 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import subprocess
+import sys
+from pathlib import Path
 from typing import Any, Protocol
 
 import httpx
@@ -235,6 +238,19 @@ class OllamaEmbeddingClient:
             headers=headers,
             json={"model": self.model_id, "input": texts},
         )
+        if resp.status_code == 404:
+            root_url = self.base_url[:-3] if self.base_url.endswith("/v1") else self.base_url
+            native_resp = self._client.post(
+                f"{root_url}/api/embed",
+                headers=headers,
+                json={"model": self.model_id, "input": texts},
+            )
+            native_resp.raise_for_status()
+            raw_vecs = native_resp.json().get("embeddings") or []
+            if len(raw_vecs) != len(texts):
+                raise ValueError(f"Expected {len(texts)} embeddings, received {len(raw_vecs)}")
+            return l2_normalize_rows(np.asarray(raw_vecs, dtype=np.float32))
+
         resp.raise_for_status()
         data = resp.json().get("data") or []
         if len(data) != len(texts):
@@ -242,6 +258,118 @@ class OllamaEmbeddingClient:
         ordered = sorted(data, key=lambda item: int(item.get("index", 0)))
         mat = np.asarray([item["embedding"] for item in ordered], dtype=np.float32)
         return l2_normalize_rows(mat)
+
+
+def resolve_gpu_python_executable(explicit_python: Path | None = None) -> str:
+    """Resolve explicit Python binary, local `.venv-gpu` CUDA interpreter if present, or `sys.executable`."""
+    if explicit_python is not None:
+        resolved = explicit_python.resolve()
+        if not resolved.is_file():
+            raise FileNotFoundError(f"Requested --python-bin not found: {explicit_python}")
+        return str(resolved)
+
+    repo_root = Path(__file__).resolve().parents[2]
+    for candidate in (
+        repo_root / ".venv-gpu" / "Scripts" / "python.exe",
+        repo_root / ".venv-gpu" / "bin" / "python",
+    ):
+        if candidate.is_file():
+            return str(candidate)
+    return sys.executable
+
+
+def _locate_embed_hf_script() -> Path:
+    bundled = Path(__file__).resolve().parent / "scripts" / "embed_hf_local.py"
+    if bundled.is_file():
+        return bundled
+    repo_script = Path(__file__).resolve().parents[2] / "scripts" / "embed_hf_local.py"
+    if repo_script.is_file():
+        return repo_script
+    raise FileNotFoundError("Could not locate embed_hf_local.py script.")
+
+
+class HFSubprocessEmbeddingClient:
+    """Persistent `.venv-gpu` HuggingFace dense neural embedder (`BAAI/bge-small-en-v1.5`)."""
+
+    def __init__(
+        self,
+        model_id: str = "BAAI/bge-small-en-v1.5",
+        *,
+        batch_size: int = 32,
+        python_bin: Path | None = None,
+        script_path: Path | None = None,
+    ) -> None:
+        self.model_id = model_id
+        self.batch_size = max(1, batch_size)
+        self._python_bin = python_bin
+        self._script_path = script_path
+        self._proc: subprocess.Popen[str] | None = None
+
+    def _ensure_started(self) -> subprocess.Popen[str]:
+        if self._proc is not None and self._proc.poll() is None:
+            return self._proc
+
+        py_exec = resolve_gpu_python_executable(self._python_bin)
+        script = self._script_path if self._script_path is not None else _locate_embed_hf_script()
+        cmd = [
+            py_exec,
+            str(script),
+            "--model",
+            self.model_id,
+            "--batch-size",
+            str(self.batch_size),
+        ]
+        proc = subprocess.Popen(  # noqa: S603
+            cmd,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            bufsize=1,
+        )
+        if proc.stdout is None:
+            raise RuntimeError("HF embedding worker stdout pipe unavailable")
+        ready_line = proc.stdout.readline()
+        if not ready_line:
+            err_out = proc.stderr.read() if proc.stderr is not None else ""
+            raise RuntimeError(f"HF embedding worker exited before ready:\n{err_out[-1200:]}")
+        ready_obj = json.loads(ready_line)
+        if not ready_obj.get("ready"):
+            raise RuntimeError(f"Unexpected HF embedding worker handshake: {ready_obj}")
+        self._proc = proc
+        return proc
+
+    def embed_texts(self, texts: list[str]) -> Float32Matrix:
+        if not texts:
+            return np.zeros((0, 384), dtype=np.float32)
+
+        proc = self._ensure_started()
+        if proc.stdin is None or proc.stdout is None:
+            raise RuntimeError("HF embedding worker pipes are closed")
+        proc.stdin.write(json.dumps({"texts": texts}, ensure_ascii=False) + "\n")
+        proc.stdin.flush()
+        resp_line = proc.stdout.readline()
+        if not resp_line:
+            err_out = proc.stderr.read() if proc.stderr is not None else ""
+            raise RuntimeError(f"HF embedding worker terminated unexpectedly:\n{err_out[-1200:]}")
+        parsed = json.loads(resp_line)
+        raw_vecs = parsed.get("embeddings") or []
+        if len(raw_vecs) != len(texts):
+            raise ValueError(f"Expected {len(texts)} embeddings, received {len(raw_vecs)}")
+        mat = np.asarray(raw_vecs, dtype=np.float32)
+        return l2_normalize_rows(mat)
+
+    def close(self) -> None:
+        """Terminate the persistent embedding worker process if running."""
+        if self._proc is not None and self._proc.poll() is None and self._proc.stdin is not None:
+            try:
+                self._proc.stdin.write('{"cmd":"quit"}\n')
+                self._proc.stdin.flush()
+                self._proc.wait(timeout=10)
+            except (OSError, subprocess.TimeoutExpired):
+                self._proc.kill()
+        self._proc = None
 
 
 class HashingEmbeddingClient:

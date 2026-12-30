@@ -64,7 +64,7 @@ def test_mcp_server_tools_resources_prompts_and_workspace_sandboxing(tmp_path: P
 
     tools_resp = server.handle_message({"jsonrpc": "2.0", "id": 3, "method": "tools/list"})
     assert tools_resp is not None
-    assert len(tools_resp["result"]["tools"]) == 8
+    assert len(tools_resp["result"]["tools"]) == 10
 
     def _call_tool(name: str, arguments: dict[str, object]) -> tuple[bool, object]:
         res = server.handle_message(
@@ -136,6 +136,30 @@ def test_mcp_server_tools_resources_prompts_and_workspace_sandboxing(tmp_path: P
 
     err, adapters = _call_tool("list_lora_adapters", {})
     assert not err and isinstance(adapters, list) and len(adapters) == 1
+
+    err, diff_out = _call_tool(
+        "diff_shards",
+        {
+            "left_path": "shards/systems.linux-ebpf.kshard",
+            "right_path": "shards/reimported.kshard",
+        },
+    )
+    assert not err and isinstance(diff_out, dict) and len(diff_out["shared_nodes"]) == 10
+
+    err, comp_out = _call_tool(
+        "compose_shards",
+        {
+            "shard_paths": [
+                "shards/systems.linux-ebpf.kshard",
+                "shards/reimported.kshard",
+            ],
+            "output_dir": "shards/composed_union.kshard",
+            "shard_id": "systems.composed-union",
+            "mode": "union",
+            "target_probes": 6,
+        },
+    )
+    assert not err and isinstance(comp_out, dict) and comp_out["stats"]["nodes"] == 10
 
     # 3. Path traversal escape outside workspace_root fails closed (`isError: True`)
     is_err, err_msg = _call_tool("inspect_shard", {"shard_path": "../../outside.kshard"})

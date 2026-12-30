@@ -11,6 +11,12 @@ from rich.console import Console
 from rich.table import Table
 
 from kshard import __version__
+from kshard.compose import (
+    ShardComposeMode,
+    compose_shards,
+    diff_shards,
+    render_shard_diff_markdown,
+)
 from kshard.config import LoRAConfig, PipelineConfig, load_pipeline_config, load_seed_pack
 from kshard.container import (
     ShardValidationError,
@@ -37,6 +43,7 @@ from kshard.llm_client import (
     ChatClient,
     EmbeddingClient,
     HashingEmbeddingClient,
+    HFSubprocessEmbeddingClient,
     MockLLMClient,
     OllamaEmbeddingClient,
     OpenAICompatClient,
@@ -63,25 +70,54 @@ def _version_callback(value: bool) -> None:
         raise typer.Exit()
 
 
-def _make_clients(cfg: PipelineConfig | None, *, mock: bool) -> tuple[ChatClient, EmbeddingClient]:
+def _close_client_safely(client: object) -> None:
+    close_fn = getattr(client, "close", None)
+    if callable(close_fn):
+        close_fn()
+
+
+def _make_embedder(
+    cfg: PipelineConfig | None,
+    *,
+    mock: bool,
+    hf_local: bool = False,
+    python_bin: Path | None = None,
+) -> EmbeddingClient:
     if mock or cfg is None:
-        return MockLLMClient(), HashingEmbeddingClient()
+        return HashingEmbeddingClient()
+    provider = cfg.embeddings.provider.strip().lower()
+    if provider in {"huggingface", "hf"}:
+        return HFSubprocessEmbeddingClient(
+            cfg.embeddings.hf_fallback_model_id,
+            python_bin=python_bin,
+        )
+    if provider == "hashing" or hf_local:
+        return HashingEmbeddingClient()
+    return OllamaEmbeddingClient(
+        cfg.embeddings.ollama_model_id,
+        base_url=cfg.llm.base_url,
+        api_key=cfg.llm.api_key,
+        timeout_seconds=cfg.llm.timeout_seconds,
+        allow_remote=cfg.llm.allow_remote,
+    )
+
+
+def _make_clients(
+    cfg: PipelineConfig | None,
+    *,
+    mock: bool,
+    hf_local: bool = False,
+    python_bin: Path | None = None,
+) -> tuple[ChatClient, EmbeddingClient]:
+    embedder = _make_embedder(cfg, mock=mock, hf_local=hf_local, python_bin=python_bin)
+    if mock or cfg is None or hf_local:
+        return MockLLMClient(), embedder
     chat: ChatClient = OpenAICompatClient(
         cfg.llm.base_url,
         api_key=cfg.llm.api_key,
         timeout_seconds=cfg.llm.timeout_seconds,
         allow_remote=cfg.llm.allow_remote,
     )
-    if cfg.embeddings.provider == "hashing":
-        embedder: EmbeddingClient = HashingEmbeddingClient()
-    else:
-        embedder = OllamaEmbeddingClient(
-            cfg.embeddings.ollama_model_id,
-            base_url=cfg.llm.base_url,
-            api_key=cfg.llm.api_key,
-            timeout_seconds=cfg.llm.timeout_seconds,
-            allow_remote=cfg.llm.allow_remote,
-        )
     return chat, embedder
 
 
@@ -141,6 +177,8 @@ def build(
     ] = False,
 ) -> None:
     """Canonicalize, compute cross-model consensus, generate eval probes, and assemble a .kshard."""
+    chat_client: object = None
+    embedder: object = None
     try:
         pipeline_cfg = load_pipeline_config(config) if config is not None else None
         chat_client, embedder = _make_clients(pipeline_cfg, mock=mock or pipeline_cfg is None)
@@ -152,9 +190,12 @@ def build(
             config=pipeline_cfg,
             chat_client=chat_client,
         )
-    except (ShardValidationError, ValueError, OSError) as exc:
+    except (ShardValidationError, ValueError, RuntimeError, OSError) as exc:
         err_console.print(f"[red]BUILD FAILED:[/red] {exc}")
         raise typer.Exit(code=1) from exc
+    finally:
+        _close_client_safely(chat_client)
+        _close_client_safely(embedder)
 
     st = bundle.manifest.stats
     console.print(
@@ -301,6 +342,8 @@ def query(
     ] = False,
 ) -> None:
     """Answer a prompt using Mode A zero-training 2-hop GraphRAG pickup."""
+    chat_client: object = None
+    embedder: object = None
     try:
         pipeline_cfg = load_pipeline_config(config) if config is not None else None
         chat_client, embedder = _make_clients(pipeline_cfg, mock=mock)
@@ -313,9 +356,12 @@ def query(
             hops=hops,
             max_context_tokens=max_context_tokens,
         )
-    except (ShardValidationError, ValueError, OSError) as exc:
+    except (ShardValidationError, ValueError, RuntimeError, OSError) as exc:
         err_console.print(f"[red]QUERY FAILED:[/red] {exc}")
         raise typer.Exit(code=1) from exc
+    finally:
+        _close_client_safely(chat_client)
+        _close_client_safely(embedder)
 
     if show_context:
         console.print(result.subgraph.context_block)
@@ -498,10 +544,17 @@ def run_eval(
 ) -> None:
     """Evaluate baseline, GraphRAG, single-shard LoRA, and stacked LoRA retention & sanity."""
     hf_engine: SubprocessHFEngine | None = None
+    chat_client: object = None
+    embedder: object = None
     try:
         pipeline_cfg = load_pipeline_config(config)
         parsed_modes = [EvalMode(tok.strip()) for tok in modes.split(",") if tok.strip()]
-        chat_client, embedder = _make_clients(pipeline_cfg, mock=mock or hf_local)
+        chat_client, embedder = _make_clients(
+            pipeline_cfg,
+            mock=mock,
+            hf_local=hf_local,
+            python_bin=python_bin,
+        )
 
         custom_responders: dict[EvalMode, ModeResponder] = {}
         target_override: str | None = None
@@ -591,6 +644,8 @@ def run_eval(
     finally:
         if hf_engine is not None:
             hf_engine.close()
+        _close_client_safely(chat_client)
+        _close_client_safely(embedder)
 
     console.print(
         f"[green]EVALUATED[/green] modes={len(report.mode_summaries)} "
@@ -689,6 +744,105 @@ def import_kr(
     st = bundle.manifest.stats
     console.print(
         f"[green]IMPORTED-KR[/green] {bundle.manifest.shard_id} -> {out} "
+        f"({st.nodes} nodes, {st.edges} edges, {st.eval_probes} eval probes)"
+    )
+
+
+@app.command("diff")
+def diff_cmd(
+    left: Annotated[
+        Path,
+        typer.Argument(help="Baseline .kshard directory or .kshard.tar.zst archive."),
+    ],
+    right: Annotated[
+        Path,
+        typer.Argument(help="Comparison .kshard directory or .kshard.tar.zst archive."),
+    ],
+    out: Annotated[
+        Path | None,
+        typer.Option("--out", help="Optional output file path (.md or .json)."),
+    ] = None,
+    min_confidence_delta: Annotated[
+        float,
+        typer.Option("--min-confidence-delta", min=0.0, max=1.0, help="Confidence shift floor."),
+    ] = 0.05,
+    as_json: Annotated[
+        bool,
+        typer.Option("--json", help="Emit machine-readable JSON diff report."),
+    ] = False,
+) -> None:
+    """Compare two .kshard bundles and report node, edge, confidence, and predicate deltas."""
+    try:
+        report = diff_shards(left, right, min_confidence_delta=min_confidence_delta)
+        rendered_md = render_shard_diff_markdown(report)
+        if out is not None:
+            out.parent.mkdir(parents=True, exist_ok=True)
+            if as_json or out.suffix.lower() == ".json":
+                out.write_text(
+                    json.dumps(report.model_dump(mode="json"), indent=2) + "\n",
+                    encoding="utf-8",
+                )
+            else:
+                out.write_text(rendered_md, encoding="utf-8")
+    except (ShardValidationError, ValueError, OSError) as exc:
+        err_console.print(f"[red]DIFF FAILED:[/red] {exc}")
+        raise typer.Exit(code=1) from exc
+
+    if as_json:
+        console.print_json(json.dumps(report.model_dump(mode="json")))
+    else:
+        console.print(rendered_md)
+
+
+@app.command("compose")
+def compose_cmd(
+    shards: Annotated[
+        list[Path],
+        typer.Option("--shards", help="Two or more .kshard directories or archives."),
+    ],
+    shard_id: Annotated[
+        str,
+        typer.Option("--shard-id", help="Canonical shard_id for composed bundle."),
+    ],
+    out: Annotated[
+        Path,
+        typer.Option("--out", help="Output .kshard directory path."),
+    ],
+    mode: Annotated[
+        ShardComposeMode,
+        typer.Option("--mode", help="Set composition mode (union | intersection | difference)."),
+    ] = ShardComposeMode.UNION,
+    title: Annotated[
+        str | None,
+        typer.Option("--title", help="Optional override title."),
+    ] = None,
+    domain: Annotated[
+        str | None,
+        typer.Option("--domain", help="Optional override domain."),
+    ] = None,
+    target_probes: Annotated[
+        int,
+        typer.Option("--target-probes", min=1, help="Bundled eval probes to generate."),
+    ] = 50,
+) -> None:
+    """Compose 2+ .kshard bundles via union, intersection, or difference into a validated shard."""
+    try:
+        bundle = compose_shards(
+            shards,
+            out,
+            shard_id=shard_id,
+            title=title,
+            domain=domain,
+            mode=mode,
+            target_eval_probes=target_probes,
+        )
+    except (ShardValidationError, ValueError, OSError) as exc:
+        err_console.print(f"[red]COMPOSE FAILED:[/red] {exc}")
+        raise typer.Exit(code=1) from exc
+
+    st = bundle.manifest.stats
+    console.print(
+        f"[green]COMPOSED[/green] ({mode.value}) {bundle.manifest.shard_id} -> {out} "
         f"({st.nodes} nodes, {st.edges} edges, {st.eval_probes} eval probes)"
     )
 

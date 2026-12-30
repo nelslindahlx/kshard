@@ -11,6 +11,7 @@ from pydantic import ValidationError
 
 from kshard import SPEC_VERSION, __version__
 from kshard._security import ensure_within_base
+from kshard.compose import ShardComposeMode, compose_shards, diff_shards
 from kshard.container import (
     ShardValidationError,
     inspect_shard,
@@ -163,6 +164,51 @@ MCP_TOOLS_SCHEMA: list[dict[str, Any]] = [
             "properties": {
                 "adapters_root": {"type": "string", "default": "adapters"},
             },
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "diff_shards",
+        "description": "Compare two .kshard bundles and report added/removed nodes & edges, confidence shifts, and predicate conflicts.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "left_path": {"type": "string"},
+                "right_path": {"type": "string"},
+                "min_confidence_delta": {
+                    "type": "number",
+                    "minimum": 0.0,
+                    "maximum": 1.0,
+                    "default": 0.05,
+                },
+            },
+            "required": ["left_path", "right_path"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "compose_shards",
+        "description": "Compose 2+ .kshard bundles via union, intersection, or difference into a validated zero-orphan .kshard bundle.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "shard_paths": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "minItems": 2,
+                },
+                "output_dir": {"type": "string"},
+                "shard_id": {"type": "string"},
+                "mode": {
+                    "type": "string",
+                    "enum": [m.value for m in ShardComposeMode],
+                    "default": "union",
+                },
+                "title": {"type": "string"},
+                "domain": {"type": "string"},
+                "target_probes": {"type": "integer", "minimum": 1, "default": 50},
+            },
+            "required": ["shard_paths", "output_dir", "shard_id"],
             "additionalProperties": False,
         },
     },
@@ -430,6 +476,50 @@ class KShardMCPServer:
         if name == "list_lora_adapters":
             root_arg = str(args.get("adapters_root", "adapters"))
             return list_workspace_lora_adapters(root_arg, base_dir=self.workspace_root)
+
+        if name == "diff_shards":
+            for req_key in ("left_path", "right_path"):
+                if req_key not in args:
+                    raise ValueError(f"Missing required argument {req_key!r}.")
+            left_target = self._resolve_in_workspace(str(args["left_path"]))
+            right_target = self._resolve_in_workspace(str(args["right_path"]))
+            min_delta = (
+                float(args["min_confidence_delta"])
+                if args.get("min_confidence_delta") is not None
+                else 0.05
+            )
+            diff_rep = diff_shards(left_target, right_target, min_confidence_delta=min_delta)
+            return diff_rep.model_dump(mode="json")
+
+        if name == "compose_shards":
+            for req_key in ("shard_paths", "output_dir", "shard_id"):
+                if req_key not in args:
+                    raise ValueError(f"Missing required argument {req_key!r}.")
+            raw_paths = args["shard_paths"]
+            if not isinstance(raw_paths, list) or len(raw_paths) < 2:
+                raise ValueError("'shard_paths' must contain at least 2 shard paths.")
+            resolved_shards = [self._resolve_in_workspace(str(p)) for p in raw_paths]
+            out_target = self._resolve_in_workspace(str(args["output_dir"]))
+            comp_mode = ShardComposeMode(str(args.get("mode") or "union"))
+            t_probes = int(args["target_probes"]) if args.get("target_probes") is not None else 50
+            title_opt = str(args["title"]) if args.get("title") is not None else None
+            domain_opt = str(args["domain"]) if args.get("domain") is not None else None
+            composed = compose_shards(
+                resolved_shards,
+                out_target,
+                shard_id=str(args["shard_id"]),
+                title=title_opt,
+                domain=domain_opt,
+                mode=comp_mode,
+                target_eval_probes=t_probes,
+                base_dir=self.workspace_root,
+            )
+            return {
+                "shard_id": composed.manifest.shard_id,
+                "mode": comp_mode.value,
+                "output_dir": str(out_target.relative_to(self.workspace_root)).replace("\\", "/"),
+                "stats": composed.manifest.stats.model_dump(mode="json"),
+            }
 
         raise KeyError(name)
 

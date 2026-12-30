@@ -29,6 +29,8 @@ coverage.xml
 /reports/
 *.kshard/
 *.kshard.tar.zst
+!examples/shards/
+!examples/shards/*.kshard.tar.zst
 
 # Stray local databases
 *.db
