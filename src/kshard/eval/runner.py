@@ -382,6 +382,8 @@ def run_evaluation_suite(
     custom_responders: dict[EvalMode, ModeResponder] | None = None,
     max_probes_per_shard: int | None = None,
     sanity_limit: int | None = None,
+    disable_judge: bool = False,
+    target_model_override: str | None = None,
     mock: bool = False,
 ) -> EvalSuiteReport:
     """Execute the 4-configuration `.kshard` evaluation benchmark across 1+ shards."""
@@ -399,8 +401,12 @@ def run_evaluation_suite(
             EvalMode.LORA_STACKED,
         ]
     )
-    target_model = config.target_model.ollama_model_id
-    judge_model = config.source_models[0].model_id if config.source_models else None
+    target_model = target_model_override or config.target_model.ollama_model_id
+    judge_model = (
+        None
+        if disable_judge
+        else (config.source_models[0].model_id if config.source_models else None)
+    )
     if judge_model is not None and judge_model.strip().lower() == target_model.strip().lower():
         judge_model = None
 

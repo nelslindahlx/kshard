@@ -19,6 +19,7 @@ from kshard.container import (
     unpack_shard,
     validate_shard,
 )
+from kshard.eval.hf_local import HFEngineResponder, SubprocessHFEngine
 from kshard.eval.lora_responder import LivePEFTAdapterResponder
 from kshard.eval.report import write_eval_reports
 from kshard.eval.runner import EvalMode, ModeResponder, run_evaluation_suite
@@ -41,7 +42,7 @@ from kshard.llm_client import (
     OpenAICompatClient,
 )
 from kshard.pickup.graphrag import GraphRAGIndex
-from kshard.pickup.lora_peft import compile_lora_from_shards
+from kshard.pickup.lora_peft import compile_lora_from_shards, merge_peft_adapters_on_disk
 
 app = typer.Typer(
     name="kshard",
@@ -398,6 +399,51 @@ def compile_lora(
     )
 
 
+@app.command("merge-lora")
+def merge_lora(
+    adapters: Annotated[
+        list[Path],
+        typer.Option("--adapters", help="Two or more trained PEFT adapter directories."),
+    ],
+    out: Annotated[Path, typer.Option("--out", help="Output merged PEFT adapter directory.")],
+    method: Annotated[
+        str,
+        typer.Option("--method", help="Adapter merge method (ties | linear)."),
+    ] = "ties",
+    density: Annotated[
+        float,
+        typer.Option("--density", min=0.05, max=1.0, help="TIES top-k magnitude density."),
+    ] = 0.5,
+    weights: Annotated[
+        list[float] | None,
+        typer.Option("--weight", help="Optional per-adapter scalar weights."),
+    ] = None,
+) -> None:
+    """Merge 2+ trained PEFT `.safetensors` LoRA adapters on disk via TIES or linear weighting."""
+    cleaned_method = method.strip().lower()
+    if cleaned_method not in {"ties", "linear"}:
+        err_console.print(f"[red]MERGE-LORA FAILED:[/red] Unsupported method {method!r}")
+        raise typer.Exit(code=1)
+
+    try:
+        typed_method = "ties" if cleaned_method == "ties" else "linear"
+        manifest = merge_peft_adapters_on_disk(
+            adapters,
+            out,
+            method=typed_method,  # type: ignore[arg-type]
+            density=density,
+            weights=weights,
+        )
+    except (ValueError, OSError) as exc:
+        err_console.print(f"[red]MERGE-LORA FAILED:[/red] {exc}")
+        raise typer.Exit(code=1) from exc
+
+    console.print(
+        f"[green]MERGED-LORA[/green] method={manifest['method']} "
+        f"sources={manifest['source_count']} tensors={manifest['tensor_count']} -> {out}"
+    )
+
+
 @app.command("eval")
 def run_eval(
     shards: Annotated[list[Path], typer.Option("--shards", help="One or more .kshard paths.")],
@@ -421,6 +467,21 @@ def run_eval(
         Path | None,
         typer.Option("--stacked-adapter", help="Optional multi-shard stacked PEFT adapter dir."),
     ] = None,
+    hf_local: Annotated[
+        bool,
+        typer.Option(
+            "--hf-local",
+            help="Run all modes against a single persistent local HF 4-bit base + PEFT worker.",
+        ),
+    ] = False,
+    no_judge: Annotated[
+        bool,
+        typer.Option("--no-judge", help="Disable optional LLM rubric judge (concept recall only)."),
+    ] = False,
+    python_bin: Annotated[
+        Path | None,
+        typer.Option("--python-bin", help="Optional GPU virtualenv Python binary for --hf-local."),
+    ] = None,
     max_probes: Annotated[
         int | None,
         typer.Option("--max-probes", min=1, help="Optional cap on probes evaluated per shard."),
@@ -435,31 +496,79 @@ def run_eval(
     ] = False,
 ) -> None:
     """Evaluate baseline, GraphRAG, single-shard LoRA, and stacked LoRA retention & sanity."""
+    hf_engine: SubprocessHFEngine | None = None
     try:
         pipeline_cfg = load_pipeline_config(config)
         parsed_modes = [EvalMode(tok.strip()) for tok in modes.split(",") if tok.strip()]
-        chat_client, embedder = _make_clients(pipeline_cfg, mock=mock)
+        chat_client, embedder = _make_clients(pipeline_cfg, mock=mock or hf_local)
 
         custom_responders: dict[EvalMode, ModeResponder] = {}
-        if not mock and single_adapters:
+        target_override: str | None = None
+
+        if not mock and hf_local:
             loaded_bundles = [validate_shard(p) for p in shards]
-            mapping = {
-                b.manifest.shard_id: single_adapters[min(i, len(single_adapters) - 1)]
-                for i, b in enumerate(loaded_bundles)
+            named_adapters: dict[str, Path] = {}
+            single_name_by_shard: dict[str, str | None] = {}
+            if single_adapters:
+                for idx, b in enumerate(loaded_bundles):
+                    ad_name = f"single_{idx}"
+                    named_adapters[ad_name] = single_adapters[min(idx, len(single_adapters) - 1)]
+                    single_name_by_shard[b.manifest.shard_id] = ad_name
+            if stacked_adapter is not None:
+                named_adapters["stacked"] = stacked_adapter
+
+            hf_engine = SubprocessHFEngine(
+                pipeline_cfg.target_model.hf_model_id,
+                adapters=named_adapters,
+                load_in_4bit=pipeline_cfg.lora.load_in_4bit,
+                python_bin=python_bin,
+            )
+            rag_by_shard = {
+                b.manifest.shard_id: GraphRAGIndex([b], embedder=embedder) for b in loaded_bundles
             }
-            custom_responders[EvalMode.LORA_SINGLE] = LivePEFTAdapterResponder(
-                pipeline_cfg.target_model.hf_model_id,
-                mapping,
-                single_adapters[0],
-                load_in_4bit=pipeline_cfg.lora.load_in_4bit,
+            custom_responders[EvalMode.BASELINE] = HFEngineResponder(
+                hf_engine, default_adapter=None
             )
-        if not mock and stacked_adapter is not None:
-            custom_responders[EvalMode.LORA_STACKED] = LivePEFTAdapterResponder(
-                pipeline_cfg.target_model.hf_model_id,
-                {},
-                stacked_adapter,
-                load_in_4bit=pipeline_cfg.lora.load_in_4bit,
+            custom_responders[EvalMode.GRAPHRAG] = HFEngineResponder(
+                hf_engine,
+                default_adapter=None,
+                graphrag_by_shard=rag_by_shard,
+                top_k=pipeline_cfg.graphrag.top_k,
+                hops=pipeline_cfg.graphrag.hops,
+                max_context_tokens=pipeline_cfg.graphrag.max_context_tokens,
             )
+            if single_adapters:
+                custom_responders[EvalMode.LORA_SINGLE] = HFEngineResponder(
+                    hf_engine,
+                    adapter_by_shard=single_name_by_shard,
+                    default_adapter="single_0",
+                )
+            if stacked_adapter is not None:
+                custom_responders[EvalMode.LORA_STACKED] = HFEngineResponder(
+                    hf_engine,
+                    default_adapter="stacked",
+                )
+            target_override = pipeline_cfg.target_model.hf_model_id
+        else:
+            if not mock and single_adapters:
+                loaded_bundles = [validate_shard(p) for p in shards]
+                mapping = {
+                    b.manifest.shard_id: single_adapters[min(i, len(single_adapters) - 1)]
+                    for i, b in enumerate(loaded_bundles)
+                }
+                custom_responders[EvalMode.LORA_SINGLE] = LivePEFTAdapterResponder(
+                    pipeline_cfg.target_model.hf_model_id,
+                    mapping,
+                    single_adapters[0],
+                    load_in_4bit=pipeline_cfg.lora.load_in_4bit,
+                )
+            if not mock and stacked_adapter is not None:
+                custom_responders[EvalMode.LORA_STACKED] = LivePEFTAdapterResponder(
+                    pipeline_cfg.target_model.hf_model_id,
+                    {},
+                    stacked_adapter,
+                    load_in_4bit=pipeline_cfg.lora.load_in_4bit,
+                )
 
         report = run_evaluation_suite(
             shards,
@@ -470,12 +579,17 @@ def run_eval(
             custom_responders=custom_responders or None,
             max_probes_per_shard=max_probes,
             sanity_limit=sanity_limit,
+            disable_judge=no_judge or (hf_local and not mock),
+            target_model_override=target_override,
             mock=mock,
         )
         md_path, json_path = write_eval_reports(report, out)
     except (ShardValidationError, ValueError, RuntimeError, OSError) as exc:
         err_console.print(f"[red]EVAL FAILED:[/red] {exc}")
         raise typer.Exit(code=1) from exc
+    finally:
+        if hf_engine is not None:
+            hf_engine.close()
 
     console.print(
         f"[green]EVALUATED[/green] modes={len(report.mode_summaries)} "

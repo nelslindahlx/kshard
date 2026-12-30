@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import platform
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -15,6 +17,10 @@ from kshard.config import LoRAConfig
 from kshard.container import load_shard
 from kshard.llm_client import Float32Matrix
 from kshard.pickup.lora_mlx import run_mlx_lora_compilation
+from kshard.pickup.safetensors_io import (
+    load_safetensors_float32,
+    save_safetensors_from_float32,
+)
 from kshard.pickup.verbalizer import compile_sft_corpus
 
 
@@ -220,3 +226,98 @@ def compile_lora_from_shards(
         dry_run=dry_run,
         python_bin=python_bin,
     )
+
+
+def _resolve_peft_adapter_dir(path: Path) -> Path:
+    sub = path / "adapter"
+    if (sub / "adapter_config.json").is_file() and (sub / "adapter_model.safetensors").is_file():
+        return sub
+    if (path / "adapter_config.json").is_file() and (path / "adapter_model.safetensors").is_file():
+        return path
+    raise FileNotFoundError(
+        f"PEFT adapter files (adapter_config.json + adapter_model.safetensors) not found in {path}"
+    )
+
+
+def merge_peft_adapters_on_disk(
+    adapter_paths: list[Path],
+    out_dir: Path,
+    *,
+    method: Literal["ties", "linear"] = "ties",
+    density: float = 0.5,
+    weights: list[float] | None = None,
+) -> dict[str, Any]:
+    """Merge 2+ trained PEFT `.safetensors` LoRA adapters on disk via TIES or linear weighting."""
+    if len(adapter_paths) < 2:
+        raise ValueError("merge_peft_adapters_on_disk requires at least 2 adapters")
+    if method not in {"ties", "linear"}:
+        raise ValueError(f"Unsupported merge method {method!r}; expected 'ties' or 'linear'")
+
+    resolved_dirs = [_resolve_peft_adapter_dir(p) for p in adapter_paths]
+    configs = [
+        json.loads((d / "adapter_config.json").read_text(encoding="utf-8")) for d in resolved_dirs
+    ]
+    base_cfg = configs[0]
+    for idx, cfg in enumerate(configs[1:], start=1):
+        for key in ("base_model_name_or_path", "r", "lora_alpha"):
+            if cfg.get(key) != base_cfg.get(key):
+                raise ValueError(
+                    f"Adapter {idx} mismatches {key}: {cfg.get(key)!r} != {base_cfg.get(key)!r}"
+                )
+
+    loaded = [load_safetensors_float32(d / "adapter_model.safetensors") for d in resolved_dirs]
+    ref_tensors, ref_dtypes = loaded[0]
+    ref_keys = set(ref_tensors.keys())
+
+    for idx, (t_map, _) in enumerate(loaded[1:], start=1):
+        if set(t_map.keys()) != ref_keys:
+            raise ValueError(f"Adapter {idx} tensor key set differs from adapter 0")
+        for k in ref_keys:
+            if t_map[k].shape != ref_tensors[k].shape:
+                raise ValueError(
+                    f"Adapter {idx} tensor {k!r} shape {t_map[k].shape} != {ref_tensors[k].shape}"
+                )
+
+    merged_tensors: dict[str, Float32Matrix] = {}
+    for key in sorted(ref_keys):
+        stack = [t_map[key] for t_map, _ in loaded]
+        if method == "ties":
+            merged_tensors[key] = ties_merge_tensors(stack, density=density, weights=weights)
+        else:
+            merged_tensors[key] = linear_merge_tensors(stack, weights=weights)
+
+    dest_adapter_dir = out_dir / "adapter"
+    dest_adapter_dir.mkdir(parents=True, exist_ok=True)
+    safetensors_out = save_safetensors_from_float32(
+        dest_adapter_dir / "adapter_model.safetensors",
+        merged_tensors,
+        dtypes=ref_dtypes,
+        metadata={"merged_by": f"kshard:{method}"},
+    )
+    (dest_adapter_dir / "adapter_config.json").write_text(
+        json.dumps(base_cfg, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+
+    for tok_file in ("tokenizer.json", "tokenizer_config.json", "chat_template.jinja"):
+        src_tok = resolved_dirs[0] / tok_file
+        if src_tok.is_file():
+            shutil.copy2(src_tok, dest_adapter_dir / tok_file)
+
+    digest = hashlib.sha256(safetensors_out.read_bytes()).hexdigest()
+    manifest: dict[str, Any] = {
+        "method": method,
+        "density": density if method == "ties" else None,
+        "weights": weights,
+        "base_model": base_cfg.get("base_model_name_or_path"),
+        "rank": base_cfg.get("r"),
+        "alpha": base_cfg.get("lora_alpha"),
+        "tensor_count": len(merged_tensors),
+        "source_count": len(resolved_dirs),
+        "adapter_sha256": f"sha256:{digest}",
+    }
+    (out_dir / "merge_manifest.json").write_text(
+        json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+    return manifest
