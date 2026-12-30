@@ -1,9 +1,13 @@
-# Latest Verification Walkthrough — `kshard` v0.1.0 Milestones 1–5
+# Latest Verification Walkthrough — `kshard` v0.2.0
 
-## Completed Scope
-1. **Phase 0 (Governance & Stratified Local CI):** Byte-identical `AGENTS.md` / `.agents/AGENTS.md`, Pre-PR safety gate (`scripts/hooks/pre_pr_safety_gate.py`), Maker/Checker PR helper (`scripts/github_pr_helper.py`), `workflow_dispatch`-only GitHub Actions, `Makefile` + `scripts/run_local_ci.py`, and `tests/meta/test_repo_invariants.py`.
-2. **Milestone 1 (Ontology, Schemas & Container):** `core-systems-v1` (`8` `NodeType`s, `16` `RelationType`s), Draft 2020-12 JSON Schemas (`schemas/*.schema.json`), strict `extra="forbid"` Pydantic v2 models, loopback/path/tarball security guards, SHA-256 checksum verification, Zstandard `.kshard.tar.zst` `pack`/`unpack`, and Rich `inspect`.
-3. **Milestone 2 (Extraction, Canonicalization, Consensus & EvalGen):** Resumable multi-model seeded BFS (`extract/prober.py`) with line-1 `CheckpointHeader` identity guard and 1-retry JSON repair, embedding + binary LLM-judge deduplication (`extract/canonicalizer.py`), `consensus_count >= 2` cross-model filtering + degree-0 orphan pruning (`extract/consensus.py`), and 30/40/30 `single_hop`/`multi_hop`/`reverse_direction` probe generation (`extract/eval_gen.py`).
-4. **Milestone 3 (Mode A Zero-Training GraphRAG):** Bidirectional 2-hop `MultiDiGraph` + normalized `float32` vector retriever (`pickup/graphrag.py`), token-budgeted `[KNOWLEDGE SHARD]` prompt block serializer, `kshard query`, and `examples/offline_graphrag_demo.py`.
-5. **Milestone 4 (Mode B Anti-Leakage Verbalizer & LoRA Compiler):** 4-format random-walk verbalizer covering every edge $\ge 3\times$, 20% general coding replay mixing (`pickup/replay_bank.py`), mechanical `verify_no_eval_leakage` check against `eval.jsonl`, decoupled MLX & PEFT/4-bit-QLoRA compilers (`pickup/lora_mlx.py`, `pickup/lora_peft.py`, `scripts/train_*.py`), and linear/TIES multi-adapter merging.
-6. **Milestone 5 (4-Mode Evaluation Harness & Coding Sanity Suite):** Bundled 30-problem Python/Rust coding sanity suite (`src/kshard/eval/sanity_coding.jsonl`), 4-mode evaluation runner (`baseline`, `graphrag`, `lora_single`, `lora_stacked`) with concept recall + fail-closed `0/1/2` LLM judge prohibiting self-grading, Markdown/JSON report writer, and end-to-end two-shard (`systems.rust-async` + `systems.linux-ebpf`) integration test.
+## Verified Scope (`PR #1` – `PR #3`)
+1. **Bidirectional KnowledgeReduce `v1.6.1` & `BeliefAudit` Interoperability (`PR #1`)**:
+   - Exact 25-key `KRClaim` parity (`EXPECTED_KR_CLAIM_FIELDS`), single-file `schema_version="1.0"` JSON and zero-padded sharded JSONL (`manifest.json` + `*_00001.jsonl`) import/export, `validate_kr_layer_integrity`, default `needs_review=True` skew filtering, `kshard export-kr` / `kshard import-kr`, and `benchmarks/kr_interop_contract_benchmark.py`.
+2. **4-Bit NF4 QLoRA 8 GB VRAM Hardening & Windows CUDA Verification (`PR #2`, `PR #3`)**:
+   - Added `peft.prepare_model_for_kbit_training`, chat-template `"text"` pre-rendering, `--max-train-samples`, `--python-bin` (with automatic `/.venv-gpu/` discovery), `training_metrics.json`, and automatic `use_kernels=False` fallback when `triton` is unavailable on Windows CUDA (`transformers >= 5.x`).
+   - **Live GPU Smoke Train Telemetry (`NVIDIA GeForce RTX 3070 Ti`, 8 GB VRAM)**:
+     - Base Model: `Qwen/Qwen2.5-3B-Instruct` (`load_in_4bit=true`, `nf4` double-quant, `bf16` compute)
+     - Shard: `systems.rust-async.kshard.tar.zst` (`48` train / `12` valid slice, `1` epoch)
+     - Peak Allocated VRAM: **`3,316.5 MiB`** (`~3.24 GiB`, zero OOM)
+     - Wall-Clock Duration: **`35.93s`** (`train_loss=3.2521`)
+     - Post-Train Adapter Verification: `LivePEFTAdapterResponder` loaded `adapter_model.safetensors` on `cuda:0` and passed both shard domain reasoning (`Future::poll` / `Waker`) and Python coding sanity (`binary_search`).

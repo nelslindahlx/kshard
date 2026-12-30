@@ -2,9 +2,12 @@
 
 All notable changes to **kshard** are documented in this file.
 
-## [Unreleased]
+## [0.2.0] - 2026-12-29
 
-### Added
+### Added & Verified
+- **Windows CUDA `transformers 5.x` Kernel Compatibility & Live RTX 3070 Ti 4-Bit QLoRA Verification (`PR #3`)**:
+  - Updated `scripts/train_peft.py` and `src/kshard/eval/lora_responder.py` to pass `dtype=` and automatically disable Triton-dependent HuggingFace Hub kernels (`use_kernels=False`) when `triton` is absent on Windows CUDA.
+  - Verified live 1-epoch 4-bit NF4 QLoRA smoke training of `Qwen/Qwen2.5-3B-Instruct` on `systems.rust-async.kshard.tar.zst` (`NVIDIA GeForce RTX 3070 Ti`, `bf16`, `48` train / `12` valid samples, `35.93s` wall-clock time, `3,316.5 MiB` peak VRAM, `train_loss=3.2521`) and live post-train `LivePEFTAdapterResponder` inference.
 - **4-Bit NF4 QLoRA 8 GB VRAM Hardening & Telemetry (`PR #2`)**:
   - Updated `scripts/train_peft.py` with `peft.prepare_model_for_kbit_training`, chat-template `"text"` pre-rendering, cross-version `trl.SFTConfig` / `SFTTrainer` signature handling, `max_train_samples` smoke slicing, and `training_metrics.json` (`train_loss`, `peak_vram_mb`, `wall_time_seconds`, `device`).
   - Added `--max-train-samples` and `--python-bin` (with automatic `/.venv-gpu/` CUDA interpreter discovery) to `kshard compile-lora`, plus `tests/unit/test_qlora_hardening.py` bringing `LivePEFTAdapterResponder` to 100% unit test coverage.

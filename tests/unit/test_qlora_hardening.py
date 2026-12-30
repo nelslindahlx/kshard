@@ -107,12 +107,18 @@ def test_live_peft_adapter_responder_with_mocked_ml_modules(
         def generate(self, **_kwargs: Any) -> list[list[int]]:
             return [[1, 2, 3, 4, 5]]
 
+    captured_kwargs: dict[str, Any] = {}
+
+    def _fake_from_pretrained(_m: str, **kw: Any) -> _FakeBaseModel:
+        captured_kwargs.update(kw)
+        return _FakeBaseModel()
+
     fake_transformers = types.ModuleType("transformers")
     fake_transformers.AutoTokenizer = types.SimpleNamespace(  # type: ignore[attr-defined]
         from_pretrained=lambda _m: _FakeTokenizer()
     )
     fake_transformers.AutoModelForCausalLM = types.SimpleNamespace(  # type: ignore[attr-defined]
-        from_pretrained=lambda _m, **_kw: _FakeBaseModel()
+        from_pretrained=_fake_from_pretrained
     )
     fake_transformers.BitsAndBytesConfig = lambda **kw: kw  # type: ignore[attr-defined]
 
@@ -138,3 +144,6 @@ def test_live_peft_adapter_responder_with_mocked_ml_modules(
     ans2 = responder.answer_coding("Write a Python stack.")
     assert "eBPF verifier" in ans1
     assert "eBPF verifier" in ans2
+    assert captured_kwargs["dtype"] == "fp16"
+    if "use_kernels" in captured_kwargs:
+        assert captured_kwargs["use_kernels"] is False

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import inspect
 import json
 import time
@@ -60,7 +61,10 @@ def run_training(spec_path: Path) -> int:
     grad_ckpt = bool(lora_cfg.get("gradient_checkpointing", True))
     use_4bit = bool(lora_cfg.get("load_in_4bit")) and use_cuda
 
-    model_kwargs: dict[str, Any] = {"torch_dtype": compute_dtype}
+    has_triton = importlib.util.find_spec("triton") is not None
+    model_kwargs: dict[str, Any] = {"dtype": compute_dtype}
+    if not has_triton:
+        model_kwargs["use_kernels"] = False
     if use_4bit:
         model_kwargs["quantization_config"] = BitsAndBytesConfig(
             load_in_4bit=True,

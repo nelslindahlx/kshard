@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "kshard"
-version = "0.1.0"
+version = "0.2.0"
 description = "Open, model-agnostic portable knowledge graph shard standard (.kshard) and local extraction, GraphRAG, and LoRA pickup pipeline."
 readme = "README.md"
 requires-python = ">=3.11"

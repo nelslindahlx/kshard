@@ -1,7 +1,7 @@
 ---
 name: kshard
 description: "Extract, validate, pack, inspect, query (2-hop GraphRAG), compile (MLX/PEFT LoRA), and evaluate portable .kshard knowledge graph shards from open-weight models."
-version: 0.1.0
+version: 0.2.0
 author: Nels Lindahl
 license: Apache-2.0
 platforms: [linux, macos, windows]
